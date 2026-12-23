@@ -10,6 +10,8 @@ function isBlockedDuplicateTitle(item) {
   const clean = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, ' ').trim();
   if (raw.includes('幼稚園wars') || raw.includes('幼稚園')) return true;
   if (clean.includes('o cara que estou a fim nao e um cara')) return true;
+  if (clean === 'ilusao' || clean === 'ilusao portraits of delusion') return true;
+  if (clean.includes('hotel lauritz')) return true;
   return BLOCKED_DUP_TITLES.some(b => clean === b);
 }
 
