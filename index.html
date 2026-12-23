@@ -4165,7 +4165,16 @@
       }
     }
 
+    function isBlockedDupItem(item) {
+      const raw = String((item && item.title) || '').toLowerCase();
+      if (raw.includes('幼稚園')) return true;
+      const clean = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      if (clean.includes('o cara que estou a fim nao e um cara')) return true;
+      return false;
+    }
+
     function upsertSyncedItem(candidate) {
+      if (isBlockedDupItem(candidate)) return 'skipped';
       const keys = getCanonKeys(candidate);
       if (keys.size === 0) return 'skipped';
 
@@ -4911,11 +4920,12 @@
       saveState();
       localStorage.setItem('streamradar_hp_default_cleared', '1');
     }
-    if (!localStorage.getItem('streamradar_trailer_v2_cleaned')) {
+    if (!localStorage.getItem('streamradar_trailer_v4_season_strict')) {
       state.trailerCache = {};
       saveState();
-      localStorage.setItem('streamradar_trailer_v2_cleaned', '1');
+      localStorage.setItem('streamradar_trailer_v4_season_strict', '1');
     }
+    state.syncedReleases = (state.syncedReleases || []).filter(item => !isBlockedDupItem(item));
     if (!localStorage.getItem('streamradar_cinema_v1_migrated')) {
       (state.syncedReleases || []).forEach(sr => {
         if (sr && sr.type === 'filme' && String(sr.id || '').startsWith('tmdb-movie-') && sr.platform === 'HBO Max') {
