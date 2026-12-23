@@ -114,6 +114,90 @@ function getTitleKeys(item) {
   return exact;
 }
 
+
+// Official Brazilian Portuguese titles for automatic localization of TMDB/MAL/AniList results
+const OFFICIAL_PT_TITLES = {
+  'diarios de uma apotecaria': 'Diários de uma Apotecária',
+  'the apothecary diaries': 'Diários de uma Apotecária',
+  'kusuriya no hitorigoto': 'Diários de uma Apotecária',
+  'frieren beyond journeys end': 'Frieren e a Jornada para o Além',
+  'sousou no frieren': 'Frieren e a Jornada para o Além',
+  'mashle magic and muscles': 'MASHLE: Magia e Músculos',
+  '3 body problem': 'O Problema dos 3 Corpos',
+  'three body problem': 'O Problema dos 3 Corpos',
+  'a knight of the seven kingdoms': 'O Cavaleiro dos Sete Reinos',
+  'mayor of kingstown': 'O Dono de Kingstown',
+  'blue eye samurai': 'Samurai de Olhos Azuis',
+  'invincible': 'Invencível',
+  'overcompensating': 'Muito Esforçado',
+  'grown ups': 'Adultos',
+  'portraits of delusion': 'Delírio',
+  'the night agent': 'O Agente Noturno',
+  'a good girls guide to murder': 'Manual de Assassinato para Boas Garotas',
+  'daredevil born again': 'Demolidor: Renascido',
+  'shogun': 'Xógum: A Gloriosa Saga do Japão',
+  'severance': 'Ruptura',
+  'wednesday': 'Wandinha',
+  'presumed innocent': 'Acima de Qualquer Suspeita',
+  'the war between the land and the sea': 'A Guerra Entre a Terra e o Mar',
+  'your friendly neighborhood spider man': 'Seu Amigão da Vizinhança Homem-Aranha',
+  'avengers secret wars': 'Vingadores: Guerras Secretas',
+  'the lord of the rings the hunt for gollum': 'O Senhor dos Anéis: A Caçada por Gollum',
+  'the conjuring first communion': 'A Invocação do Mal: Primeira Comunhão',
+  'ice age boiling point': 'A Era do Gelo: Mundo de Lava',
+  'red white royal wedding': 'Vermelho, Branco e Casamento Real',
+  'spider man beyond the spider verse': 'Homem-Aranha: Além do Aranhaverso',
+  'how to train your dragon 2': 'Como Treinar o Seu Dragão 2',
+  'a quiet place part iii': 'Um Lugar Silencioso: Parte III',
+  'the mummy book of the dead': 'A Múmia: O Livro dos Mortos',
+  'the exorcist martyrs': 'O Exorcista: Mártires',
+  'teenage mutant ninja turtles mutant mayhem 2': 'As Tartarugas Ninja: Caos Mutante 2',
+  '24 jump street': 'Anjos da Lei 3',
+  'the magicians nephew': 'Nárnia: O Sobrinho do Mago',
+  'panic carefully': 'Pânico Calculado',
+  'remain': 'Vestígios',
+  'the take': 'O Assalto',
+  'not alone': 'Interligados',
+  'better than the movies': 'Melhor Do Que Nos Filmes',
+  'the studio': 'O Estúdio',
+  'heated rivalry': 'Rivalidade Ardente',
+  'the resurrection of the christ part one': 'A Ressurreição de Cristo: Parte 1',
+  'superman man of tomorrow': 'Superman: O Homem do Amanhã',
+  'the beekeeper 2': 'Beekeeper 2: Sem Perdão',
+  'the summer i turned pretty the movie': 'O Verão que Mudou Minha Vida: O Filme',
+};
+
+const KEEP_PAREN_RE = /(?:temporada|temp\.?|season|parte|part|cour|est[aá]gios|stages|arco|arc|reboot|spin-?off|prequel|live-action|202\d|\d+[ªº])/i;
+
+function stripForeignParens(rawTitle, existingOriginal = '') {
+  let title = String(rawTitle || '').trim();
+  const extracted = [];
+  title = title.replace(/\s*\(([^)]+)\)/g, (full, inner) => {
+    const cleanInner = inner.trim();
+    if (KEEP_PAREN_RE.test(cleanInner)) return full;
+    extracted.push(cleanInner);
+    return '';
+  });
+  title = title.replace(/\s{2,}/g, ' ').trim();
+  const originalTitle = existingOriginal || extracted[0] || '';
+  return { title, originalTitle, extracted };
+}
+
+function toOfficialPtTitle(rawTitle, existingOriginal = '') {
+  const { title: stripped, originalTitle } = stripForeignParens(rawTitle, existingOriginal);
+  const seasonSuffixMatch = stripped.match(/(\s*\((?:[^)]*(?:temporada|temp\.?|season|parte|part|cour|est[aá]gios|stages|arco|arc|reboot|spin-?off|202\d|\d+[ªº])[^)]*)\))\s*$/i);
+  const seasonSuffix = seasonSuffixMatch ? seasonSuffixMatch[1] : '';
+  const baseKey = normalizeBaseKey(stripped);
+  const origKey = normalizeBaseKey(originalTitle);
+  const official = OFFICIAL_PT_TITLES[baseKey] || OFFICIAL_PT_TITLES[origKey] || '';
+  if (official) {
+    // Avoid duplicating suffix if already included
+    const hasSuffix = seasonSuffix && official.toLowerCase().includes(seasonSuffix.toLowerCase().trim());
+    return { title: hasSuffix ? official : (official + seasonSuffix).trim(), originalTitle: originalTitle || stripped };
+  }
+  return { title: stripped, originalTitle };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
   const items = [];
@@ -122,11 +206,14 @@ export default async function handler(req, res) {
     serie: new Set(),
     anime: new Set(),
   };
-  const sourceRank = { tmdb: 1, anilist: 2, mal: 3 };
+  const sourceRank = { tmdb: 1, mal: 2, anilist: 3 };
   const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
 
   const registerItem = (item, sourceName) => {
     if (isBlockedDuplicateTitle(item)) return false;
+    const loc = toOfficialPtTitle(item.title, item.originalTitle || '');
+    item.title = loc.title;
+    if (loc.originalTitle && !item.originalTitle) item.originalTitle = loc.originalTitle;
     const keys = getTitleKeys(item);
     if (!keys.size) return false;
     const bucket = seenByType[item.type] || seenByType.serie;
@@ -226,7 +313,40 @@ export default async function handler(req, res) {
     } catch (e) {}
   }
 
-  // 2. AniList GraphQL API (priority 2: skips any title already found in TMDB; anime movies go to 'filme')
+  // 2. MyAnimeList via public Jikan API v4 (priority 2: runs BEFORE AniList; skips any title already found in TMDB; anime movies go to 'filme')
+  try {
+    const jRes = await fetch('https://api.jikan.moe/v4/seasons/upcoming?limit=25', {
+      headers: { 'Accept': 'application/json', 'User-Agent': 'StreamRadar/1.0' }
+    });
+    if (jRes.ok) {
+      const jData = await jRes.json();
+      (jData.data || []).forEach(a => {
+        const airedFrom = a.aired?.from ? a.aired.from.slice(0, 10) : '';
+        const yearNum = a.year || (airedFrom ? parseInt(airedFrom.slice(0, 4), 10) : 0);
+        if (yearNum && yearNum > 2027) return;
+        const isMovie = a.type === 'Movie';
+        registerItem({
+          id: `mal-${a.mal_id}`,
+          title: a.title_english || a.title || 'Anime sem título',
+          originalTitle: a.title || '',
+          nativeTitle: a.title_japanese || '',
+          type: isMovie ? 'filme' : 'anime',
+          platform: isMovie ? 'Cinema' : 'Crunchyroll',
+          date: airedFrom,
+          dateLabel: airedFrom || (a.season ? `${a.season} ${a.year || '2027'}` : '2027 (Sem data)'),
+          tag: isMovie ? 'Filme Anime' : 'MyAnimeList',
+          genre: (a.genres || []).slice(0, 3).map(g => g.name).join(' · ') || (isMovie ? 'Anime · Filme' : 'Anime'),
+          credits: a.studios?.[0]?.name || 'MyAnimeList',
+          synopsis: a.synopsis ? a.synopsis.slice(0, 260) + (a.synopsis.length > 260 ? '…' : '') : 'Sinopse disponível no MyAnimeList.',
+          note: 'Sincronizado automaticamente via servidor (Jikan/MyAnimeList).',
+          posterUrl: a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || '',
+          sourceUrl: a.url || `https://myanimelist.net/anime/${a.mal_id}`
+        }, 'mal');
+      });
+    }
+  } catch (e) {}
+
+  // 3. AniList GraphQL API (priority 3: LAST — skips any title already found in TMDB or MyAnimeList/Jikan; anime movies go to 'filme')
   try {
     const gql = `query {
       Page(page: 1, perPage: 40) {
@@ -281,39 +401,6 @@ export default async function handler(req, res) {
           trailerId: (a.trailer?.site === 'youtube' && a.trailer?.id) ? a.trailer.id : '',
           sourceUrl: a.siteUrl || `https://anilist.co/anime/${a.id}`
         }, 'anilist');
-      });
-    }
-  } catch (e) {}
-
-  // 3. MyAnimeList via public Jikan API v4 (priority 3: skips any title already found in TMDB or AniList; anime movies go to 'filme')
-  try {
-    const jRes = await fetch('https://api.jikan.moe/v4/seasons/upcoming?limit=25', {
-      headers: { 'Accept': 'application/json', 'User-Agent': 'StreamRadar/1.0' }
-    });
-    if (jRes.ok) {
-      const jData = await jRes.json();
-      (jData.data || []).forEach(a => {
-        const airedFrom = a.aired?.from ? a.aired.from.slice(0, 10) : '';
-        const yearNum = a.year || (airedFrom ? parseInt(airedFrom.slice(0, 4), 10) : 0);
-        if (yearNum && yearNum > 2027) return;
-        const isMovie = a.type === 'Movie';
-        registerItem({
-          id: `mal-${a.mal_id}`,
-          title: a.title_english || a.title || 'Anime sem título',
-          originalTitle: a.title || '',
-          nativeTitle: a.title_japanese || '',
-          type: isMovie ? 'filme' : 'anime',
-          platform: isMovie ? 'Cinema' : 'Crunchyroll',
-          date: airedFrom,
-          dateLabel: airedFrom || (a.season ? `${a.season} ${a.year || '2027'}` : '2027 (Sem data)'),
-          tag: isMovie ? 'Filme Anime' : 'MyAnimeList',
-          genre: (a.genres || []).slice(0, 3).map(g => g.name).join(' · ') || (isMovie ? 'Anime · Filme' : 'Anime'),
-          credits: a.studios?.[0]?.name || 'MyAnimeList',
-          synopsis: a.synopsis ? a.synopsis.slice(0, 260) + (a.synopsis.length > 260 ? '…' : '') : 'Sinopse disponível no MyAnimeList.',
-          note: 'Sincronizado automaticamente via servidor (Jikan/MyAnimeList).',
-          posterUrl: a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || '',
-          sourceUrl: a.url || `https://myanimelist.net/anime/${a.mal_id}`
-        }, 'mal');
       });
     }
   } catch (e) {}
