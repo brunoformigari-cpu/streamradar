@@ -3390,7 +3390,7 @@
     {
       "id": "apothecary-diaries-movie-2027",
       "title": "Diários de uma Apotecária: O Tesouro da Falecida Dama",
-      "type": "anime",
+      "type": "filme",
       "platform": "Cinema",
       "date": "2027-03-26",
       "dateLabel": "26 mar 2027",
@@ -3420,7 +3420,7 @@
     {
       "id": "haikyuu-vs-the-little-giant",
       "title": "Haikyuu!! VS The Little Giant",
-      "type": "anime",
+      "type": "filme",
       "platform": "Cinema",
       "date": "2027-06-04",
       "dateLabel": "04 jun 2027",
@@ -3435,7 +3435,7 @@
     {
       "id": "one-piece-film-god-valley",
       "title": "One Piece Film: God Valley",
-      "type": "anime",
+      "type": "filme",
       "platform": "Cinema",
       "date": "2027-08-06",
       "dateLabel": "06 ago 2027",
@@ -4595,24 +4595,92 @@
         .trim();
     }
 
+    const CANON_ALIAS_GROUPS = [
+      ['diarios de uma apotecaria', 'the apothecary diaries', 'kusuriya no hitorigoto', '薬屋のひとりごと'],
+      ['frieren e a jornada para o alem', 'frieren beyond journeys end', 'sousou no frieren', '葬送のフリーレン'],
+      ['that time i got reincarnated as a slime', 'tensura', 'tensei shitara slime datta ken', '転生したらスライムだった件'],
+      ['delicious in dungeon', 'dungeon meshi', 'ダンジョン飯'],
+      ['mashle magia e musculos', 'mashle magic and muscles', 'mashle'],
+      ['the guy she was interested in wasnt a guy at all', 'ki ni natteru hito ga otoko ja nakatta', 'o cara que estou a fim nao e um cara'],
+      ['kindergarten wars', 'youchien wars', '幼稚園wars'],
+      ['steel ball run jojos', 'steel ball run', 'jojos bizarre adventure steel ball run', 'jojo no kimyou na bouken steel ball run'],
+      ['mushoku tensei', 'mushoku tensei jobless reincarnation', '無職転生'],
+      ['spice and wolf', 'ookami to koushinryou', '狼と香辛料'],
+      ['dandadan', 'dan da dan', 'ダンダダン'],
+      ['o problema dos 3 corpos', '3 body problem', 'three body problem'],
+      ['o cavaleiro dos sete reinos', 'a knight of the seven kingdoms'],
+      ['o dono de kingstown', 'mayor of kingstown'],
+      ['samurai de olhos azuis', 'blue eye samurai'],
+      ['invencivel', 'invincible'],
+      ['muito esforcado', 'overcompensating'],
+      ['adultos', 'grown ups'],
+      ['delirio', 'portraits of delusion'],
+      ['o agente noturno', 'the night agent'],
+      ['manual de assassinato para boas garotas', 'a good girls guide to murder'],
+      ['demolidor renascido', 'daredevil born again'],
+      ['xogum a gloriosa saga do japao', 'xogum', 'shogun'],
+      ['ruptura', 'severance'],
+      ['wandinha', 'wednesday'],
+      ['acima de qualquer suspeita', 'presumed innocent'],
+      ['a guerra entre a terra e o mar', 'the war between the land and the sea'],
+      ['seu amigao da vizinhanca homem aranha', 'your friendly neighborhood spider man'],
+      ['vingadores guerras secretas', 'avengers secret wars'],
+      ['o senhor dos aneis a cacada por gollum', 'the lord of the rings the hunt for gollum'],
+      ['a invocacao do mal primeira comunhao', 'the conjuring first communion'],
+      ['a era do gelo mundo de lava', 'ice age boiling point'],
+      ['vermelho branco e casamento real', 'red white royal wedding'],
+      ['homem aranha alem do aranhaverso', 'spider man beyond the spider verse'],
+      ['como treinar o seu dragao 2', 'how to train your dragon 2'],
+      ['um lugar silencioso parte iii', 'a quiet place part iii'],
+      ['a mumia o livro dos mortos', 'the mummy book of the dead'],
+      ['o exorcista martires', 'the exorcist martyrs'],
+      ['as tartarugas ninja caos mutante 2', 'teenage mutant ninja turtles mutant mayhem 2'],
+      ['anjos da lei 3', '24 jump street'],
+      ['narnia o sobrinho do mago', 'the magicians nephew'],
+      ['panico calculado', 'panic carefully'],
+      ['vestigios', 'remain'],
+      ['o assalto', 'the take'],
+      ['interligados', 'not alone'],
+      ['melhor do que nos filmes', 'better than the movies'],
+      ['o estudio', 'the studio'],
+      ['rivalidade ardente', 'heated rivalry'],
+      ['a ressurreicao de cristo parte 1', 'the resurrection of the christ part one'],
+      ['superman o homem do amanha', 'superman man of tomorrow'],
+      ['beekeeper 2 sem perdao', 'the beekeeper 2'],
+    ];
+    const ALIAS_TO_CANON = new Map();
+    CANON_ALIAS_GROUPS.forEach((group, idx) => {
+      const cid = `alias_${idx}`;
+      group.forEach(g => {
+        const nk = canonBaseKey(g);
+        if (nk) ALIAS_TO_CANON.set(nk, cid);
+      });
+    });
+
     function getCanonKeys(item) {
       const keys = new Set();
       const add = (s) => {
         const k = canonBaseKey(s);
-        if (k && k.length >= 2) keys.add(k);
+        if (!k || k.length < 2) return;
+        keys.add(k);
+        if (ALIAS_TO_CANON.has(k)) keys.add(ALIAS_TO_CANON.get(k));
       };
       add(item && item.title);
       add(item && item.originalTitle);
+      add(item && item.nativeTitle);
       const parens = [...String((item && item.title) || '').matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim());
       parens.forEach(p => {
         if (!/(?:temporada|temp\.?|season|parte|part|cour|est[aá]gios|stages|arco|arc|202\d|\d+[ªº])/i.test(p)) add(p);
       });
-      const mainPart = String((item && item.title) || '').split(':')[0];
-      if (mainPart && mainPart.trim().length >= 4) add(mainPart);
       return keys;
     }
 
     function sharesCanonKey(a, b) {
+      if (!a || !b) return false;
+      // Keep movies strictly separate from episodic series/anime (e.g. Apothecary Diaries movie vs S3)
+      const aIsMovie = a.type === 'filme';
+      const bIsMovie = b.type === 'filme';
+      if (aIsMovie !== bIsMovie) return false;
       const ka = getCanonKeys(a);
       const kb = getCanonKeys(b);
       for (const k of ka) {
@@ -4621,13 +4689,17 @@
       return false;
     }
 
+    function syncSourceRank(item) {
+      const id = String((item && item.id) || '');
+      if (id.startsWith('tmdb-')) return 1;
+      if (id.startsWith('anilist-')) return 2;
+      if (id.startsWith('mal-')) return 3;
+      return 9;
+    }
+
     function dedupeSyncedReleases() {
       const kept = [];
-      const ordered = [...(state.syncedReleases || [])].sort((a, b) => {
-        const aTmdb = String(a.id || '').startsWith('tmdb-') ? 0 : 1;
-        const bTmdb = String(b.id || '').startsWith('tmdb-') ? 0 : 1;
-        return aTmdb - bTmdb;
-      });
+      const ordered = [...(state.syncedReleases || [])].sort((a, b) => syncSourceRank(a) - syncSourceRank(b));
       let removed = 0;
       for (const item of ordered) {
         const baseMatch = BASE_RELEASES.find(b => sharesCanonKey(b, item));
@@ -4688,13 +4760,13 @@
         return 'skipped';
       }
 
-      const isCandidateMal = String(candidate.id || '').startsWith('mal-');
+      const candRank = syncSourceRank(candidate);
       const existingIdx = state.syncedReleases.findIndex(s => s.id === candidate.id || sharesCanonKey(s, candidate));
       if (existingIdx >= 0) {
         const ex = state.syncedReleases[existingIdx];
-        const isExistingTmdb = String(ex.id || '').startsWith('tmdb-');
-        // Never overwrite or duplicate TMDB anime info with MyAnimeList/Jikan
-        if (isExistingTmdb && isCandidateMal) return 'skipped';
+        const exRank = syncSourceRank(ex);
+        // If already found in a higher-priority API (TMDB > AniList > MAL), skip adding/overwriting
+        if (candRank > exRank) return 'skipped';
         let changed = false;
         if (!ex.date && candidate.date) { ex.date = candidate.date; ex.dateLabel = formatDateBr(candidate.date); changed = true; }
         if (candidate.posterUrl && !ex.posterUrl) { ex.posterUrl = candidate.posterUrl; changed = true; }
@@ -5418,6 +5490,10 @@
     }
     if (!localStorage.getItem('streamradar_manual_trailers_v5')) {
       state.trailerCache = state.trailerCache || {};
+      if (!localStorage.getItem('streamradar_dedup_v2')) {
+        dedupeSyncedReleases();
+        localStorage.setItem('streamradar_dedup_v2', '1');
+      }
       if (!localStorage.getItem('streamradar_trailer_season_fix_v2')) {
         state.trailerCache = {};
         localStorage.setItem('streamradar_trailer_season_fix_v2', '1');
