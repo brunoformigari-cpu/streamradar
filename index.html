@@ -84,6 +84,11 @@
       </div>
 
       <nav class="flex items-center gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/[0.06]" aria-label="Navegação principal">
+        <button data-view="month" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="flame" class="w-4 h-4"></i>
+          <span class="hidden md:inline">Estreias do Mês</span>
+          <span id="navMonthBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/90 text-slate-950 leading-none">0</span>
+        </button>
         <button data-view="catalog" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap">
           <i data-lucide="layout-grid" class="w-4 h-4"></i>
           <span class="hidden md:inline">Lançamentos</span>
@@ -107,8 +112,38 @@
 
   <main class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8">
 
+    <!-- MONTH (NEXT 30 DAYS) VIEW -->
+    <section id="view-month" class="space-y-6">
+      <div class="glass rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
+              <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+              Próximos 30 dias
+            </span>
+            <span id="monthCountPill" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/[0.06] text-slate-200 border border-white/10">0 estreias</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Estreias do Mês</h1>
+          <p id="monthWindowLabel" class="text-xs sm:text-sm text-slate-400"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-month-type="all" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">Todos</button>
+          <button type="button" data-month-type="filme" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Filmes</button>
+          <button type="button" data-month-type="serie" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Séries</button>
+          <button type="button" data-month-type="anime" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Animes</button>
+        </div>
+      </div>
+
+      <div id="monthGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5"></div>
+      <div id="monthEmpty" class="hidden glass rounded-2xl p-10 text-center space-y-2">
+        <i data-lucide="calendar-x" class="w-10 h-10 text-slate-500 mx-auto"></i>
+        <p class="text-base font-semibold text-white">Nenhuma estreia nos próximos 30 dias para esse filtro.</p>
+        <p class="text-sm text-slate-400">Troque o filtro acima ou abra a aba Lançamentos para ver todo o catálogo de 2027.</p>
+      </div>
+    </section>
+
     <!-- CATALOG VIEW -->
-    <section id="view-catalog" class="space-y-6 sm:space-y-8">
+    <section id="view-catalog" class="hidden space-y-6 sm:space-y-8">
       <!-- Hero Spotlight (Destaque da semana) -->
       <div class="relative rounded-3xl overflow-hidden border border-white/10 hero-mesh p-5 sm:p-7 shadow-2xl">
         <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
@@ -570,7 +605,8 @@
   </div>
 
   <script>
-    const TODAY_ISO = '2026-12-22';
+    const _nowLocal = new Date();
+    const TODAY_ISO = `${_nowLocal.getFullYear()}-${String(_nowLocal.getMonth() + 1).padStart(2, '0')}-${String(_nowLocal.getDate()).padStart(2, '0')}`;
 
     const PLATFORM_STYLES = {
       'Netflix':     { badge: 'bg-red-500/15 text-red-300 border-red-500/30',     grad: 'from-red-950/90 via-rose-950/60 to-slate-950',     dot: 'bg-red-500' },
@@ -2970,7 +3006,8 @@
 
     const loaded = loadState();
     const state = {
-      view: 'catalog',
+      view: 'month',
+      monthTypeFilter: 'all',
       typeFilter: 'all',
       platformFilter: 'all',
       periodFilter: 'all',
@@ -3026,9 +3063,14 @@
       return `${parts[2]} ${mNames[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[0]}`;
     }
 
+    function getTodayLocalIso() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
     function daysUntil(iso) {
       if (!iso) return null;
-      const t = new Date(TODAY_ISO + 'T00:00:00');
+      const t = new Date(getTodayLocalIso() + 'T00:00:00');
       const d = new Date(iso + 'T00:00:00');
       return Math.round((d - t) / 86400000);
     }
@@ -3164,8 +3206,12 @@
       let datePill = '';
       if (!item.date) {
         datePill = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/25"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.dateLabel || '2027 (Sem data)')}</span>`;
-      } else if (diff !== null && diff >= 0 && diff <= 7) {
-        datePill = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30"><i data-lucide="flame" class="w-3 h-3"></i>Em ${diff === 0 ? 'hoje' : diff + 'd'} · ${escapeHtml(formatDateBr(item.date))}</span>`;
+      } else if (diff !== null && diff >= 0 && diff <= 30) {
+        const label = diff === 0 ? 'Hoje!' : (diff === 1 ? 'Amanhã' : `Faltam ${diff} dias`);
+        const tone = diff <= 7
+          ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/35'
+          : 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30';
+        datePill = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${tone}"><i data-lucide="flame" class="w-3 h-3"></i>${label} · ${escapeHtml(formatDateBr(item.date))}</span>`;
       } else {
         datePill = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/10 text-slate-100 border border-white/10">${escapeHtml(formatDateBr(item.date))}</span>`;
       }
@@ -3391,8 +3437,60 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    function getMonthWindowItems(typeFilter = 'all') {
+      return allReleases()
+        .filter(item => {
+          const d = daysUntil(item.date);
+          if (d === null || d < 0 || d > 30) return false;
+          if (typeFilter !== 'all' && item.type !== typeFilter) return false;
+          return true;
+        })
+        .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.title || '').localeCompare(b.title || '', 'pt-BR'));
+    }
+
+    function renderMonth() {
+      const todayIso = getTodayLocalIso();
+      const endDate = new Date(todayIso + 'T00:00:00');
+      endDate.setDate(endDate.getDate() + 30);
+      const endIso = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}-${String(endDate.getDate()).padStart(2, '0')}`;
+
+      const windowLabel = document.getElementById('monthWindowLabel');
+      if (windowLabel) windowLabel.textContent = `De ${formatDateBr(todayIso)} até ${formatDateBr(endIso)} — contagem atualizada automaticamente pela data de hoje.`;
+
+      const allMonthCount = getMonthWindowItems('all').length;
+      const badge = document.getElementById('navMonthBadge');
+      if (badge) {
+        badge.textContent = String(allMonthCount);
+        badge.classList.toggle('hidden', allMonthCount === 0);
+      }
+
+      document.querySelectorAll('.month-type-btn').forEach(btn => {
+        const active = btn.dataset.monthType === state.monthTypeFilter;
+        btn.className = `month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap ${
+          active ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25' : 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-300'
+        }`;
+      });
+
+      const items = getMonthWindowItems(state.monthTypeFilter);
+      const countPill = document.getElementById('monthCountPill');
+      if (countPill) countPill.textContent = `${items.length} ${items.length === 1 ? 'estreia' : 'estreias'}`;
+
+      const grid = document.getElementById('monthGrid');
+      const empty = document.getElementById('monthEmpty');
+      if (items.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        grid.innerHTML = items.map(createCardHtml).join('');
+        bindCardEvents(grid);
+      }
+      if (window.lucide) lucide.createIcons();
+      setTimeout(() => { if (typeof loadPostersForVisibleCards === 'function') loadPostersForVisibleCards(); }, 60);
+    }
+
     function renderViews() {
-      ['catalog', 'calendar', 'saved'].forEach(v => {
+      ['month', 'catalog', 'calendar', 'saved'].forEach(v => {
         document.getElementById(`view-${v}`).classList.toggle('hidden', state.view !== v);
       });
       document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -3566,6 +3664,10 @@
       renderHero();
       updateStats();
       renderViews();
+      const _mc = getMonthWindowItems('all').length;
+      const _mb = document.getElementById('navMonthBadge');
+      if (_mb) { _mb.textContent = String(_mc); _mb.classList.toggle('hidden', _mc === 0); }
+      if (state.view === 'month') renderMonth();
       if (state.view === 'catalog') renderCatalog();
       if (state.view === 'calendar') renderCalendar();
       if (state.view === 'saved') renderSaved();
@@ -3748,6 +3850,12 @@
       btn.addEventListener('click', () => {
         state.typeFilter = btn.dataset.type;
         renderCatalog();
+      });
+    });
+    document.querySelectorAll('.month-type-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.monthTypeFilter = btn.dataset.monthType;
+        renderMonth();
       });
     });
     document.getElementById('searchInput').addEventListener('input', (e) => {
