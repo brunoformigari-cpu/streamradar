@@ -91,6 +91,23 @@ function titleMatches(vidTitleNorm, candidates) {
   return false;
 }
 
+function buildSeasonRegex(n) {
+  return new RegExp(
+    `(?:\\b(?:season|temporada|temp\\.?|s|t)\\s*0?${n}\\b|\\b${n}(?:st|nd|rd|th|[ªº])\\s*(?:season|temporada|temp\\.?)\\b)`,
+    'i'
+  );
+}
+
+function detectMentionedSeasons(vidTitleRaw) {
+  const found = new Set();
+  const re1 = /\b(?:season|temporada|temp\.?|s|t)\s*0?(\d+)\b/gi;
+  const re2 = /\b(\d+)(?:st|nd|rd|th|[ªº])\s*(?:season|temporada|temp\.?)\b/gi;
+  let m;
+  while ((m = re1.exec(vidTitleRaw)) !== null) found.add(String(parseInt(m[1], 10)));
+  while ((m = re2.exec(vidTitleRaw)) !== null) found.add(String(parseInt(m[1], 10)));
+  return found;
+}
+
 function scoreCandidate(item, targetCandidates, seasonNum) {
   const vidTitleRaw = item?.snippet?.title || '';
   const channelRaw = item?.snippet?.channelTitle || '';
@@ -102,6 +119,21 @@ function scoreCandidate(item, targetCandidates, seasonNum) {
   if (!TRAILER_INTENT_RE.test(vidTitleRaw)) return -1;
   if (!titleMatches(vidTitle, targetCandidates)) return -1;
 
+  // STRICT SEASON VERIFICATION:
+  // If requesting Season 2, 3, 4..., NEVER accept Season 1 or a generic season-less trailer!
+  if (seasonNum) {
+    const targetN = String(parseInt(seasonNum, 10));
+    const mentioned = detectMentionedSeasons(vidTitleRaw);
+    if (parseInt(targetN, 10) >= 2) {
+      if (!mentioned.has(targetN)) return -1;
+      for (const s of mentioned) {
+        if (s !== targetN) return -1;
+      }
+    } else if (mentioned.size > 0 && !mentioned.has('1')) {
+      return -1;
+    }
+  }
+
   let score = 0;
   if (OFFICIAL_CHANNEL_RE.test(channelRaw)) score += 50;
   if (/rotten\s*tomatoes/i.test(channelRaw)) score += 10;
@@ -110,7 +142,7 @@ function scoreCandidate(item, targetCandidates, seasonNum) {
   if (/\bteaser|pv\b/i.test(vidTitleRaw)) score += 12;
   if (/brasil|br\b|dublado|legendado/i.test(vidTitleRaw + ' ' + channelRaw)) score += 10;
   if (/2027/.test(vidTitleRaw)) score += 10;
-  if (seasonNum && new RegExp(`(?:season|temporada|s|t)\\s*0?${seasonNum}\\b`, 'i').test(vidTitleRaw)) score += 15;
+  if (seasonNum && buildSeasonRegex(seasonNum).test(vidTitleRaw)) score += 20;
   if (/200\d|201\d/.test(vidTitleRaw) && !/202[5-7]/.test(vidTitleRaw)) score -= 40;
   if (channel.includes('trailer')) score += 5;
 
