@@ -1,9 +1,64 @@
+function normalizeBaseKey(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\(([^)]*(?:temporada|temp\.?|season|parte|part|cour|estagios|stages|arco|arc|202\d|\d+[aa])[^)]*)\)/gi, ' ')
+    .replace(/[-–—:]\s*(?:\d+[aa]?\s*)?(?:temporada|temp\.?|season|parte|part|cour|estagios|stages|arco|arc)\b.*$/gi, ' ')
+    .replace(/\b(?:t\d+|s\d+|\d+(?:st|nd|rd|th)?\s*(?:temporada|temp\.?|season)|temporada\s*\d+|season\s*\d+|part\s*\d+|parte\s*\d+|cour\s*\d+)\b/gi, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function getTitleKeys(item) {
+  const keys = new Set();
+  const add = (s) => {
+    const k = normalizeBaseKey(s);
+    if (k && k.length >= 2) keys.add(k);
+  };
+  add(item.title);
+  add(item.originalTitle);
+  // Extract non-season parenthetical alternative titles
+  const parens = [...String(item.title || '').matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim());
+  parens.forEach(p => {
+    if (!/(?:temporada|temp\.?|season|parte|part|cour|est[aá]gios|stages|arco|arc|202\d|\d+[ªº])/i.test(p)) {
+      add(p);
+    }
+  });
+  // Core before colon (e.g. "MASHLE: Magia e Músculos" -> "mashle")
+  const rawMain = String(item.title || '').split(':')[0];
+  if (rawMain && rawMain.trim().length >= 4) add(rawMain);
+  return keys;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
   const items = [];
+  const tmdbKeys = new Set();
+  const seenKeys = new Set();
   const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
 
-  // 1. TMDB (movies & TV for 2027 in pt-BR)
+  const registerItem = (item, isFromTmdb) => {
+    const keys = getTitleKeys(item);
+    if (!isFromTmdb) {
+      // Skip Jikan/MyAnimeList anime if TMDB already provided this title
+      for (const k of keys) {
+        if (tmdbKeys.has(k) || seenKeys.has(k)) return false;
+      }
+    } else {
+      for (const k of keys) {
+        if (seenKeys.has(k)) return false;
+      }
+    }
+    keys.forEach(k => {
+      seenKeys.add(k);
+      if (isFromTmdb) tmdbKeys.add(k);
+    });
+    items.push(item);
+    return true;
+  };
+
+  // 1. TMDB (movies & TV/anime for 2027 in pt-BR)
   if (tmdbKey) {
     const isBearer = tmdbKey.startsWith('eyJ') || tmdbKey.length > 60;
     const headers = isBearer ? { Authorization: `Bearer ${tmdbKey}` } : {};
@@ -16,60 +71,71 @@ export default async function handler(req, res) {
       if (mRes.ok) {
         const mData = await mRes.json();
         (mData.results || []).slice(0, 20).forEach(m => {
-          items.push({
+          const isAnimeMovie = m.original_language === 'ja' && (m.genre_ids || []).includes(16);
+          const imgUrl = m.backdrop_path
+            ? `https://image.tmdb.org/t/p/w780${m.backdrop_path}`
+            : (m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : '');
+          registerItem({
             id: `tmdb-movie-${m.id}`,
             title: m.title || m.original_title || 'Sem título',
             originalTitle: m.original_title || '',
-            type: 'filme',
-            platform: 'HBO Max',
+            type: isAnimeMovie ? 'anime' : 'filme',
+            platform: isAnimeMovie ? 'Crunchyroll' : 'HBO Max',
             date: m.release_date || '',
             dateLabel: m.release_date || '2027 (Sem data)',
-            tag: 'TMDB · Filme',
-            genre: 'Filme · Lançamento 2027',
+            tag: isAnimeMovie ? 'TMDB · Filme Anime' : 'TMDB · Filme',
+            genre: isAnimeMovie ? 'Anime · Filme 2027' : 'Filme · Lançamento 2027',
             credits: 'Atualizado via TMDB',
             synopsis: m.overview || 'Sinopse ainda não disponível em português no TMDB.',
             note: 'Sincronizado automaticamente via servidor (TMDB).',
-            posterUrl: m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : '',
+            posterUrl: imgUrl,
             sourceUrl: `https://www.themoviedb.org/movie/${m.id}`
-          });
+          }, true);
         });
       }
       if (tRes.ok) {
         const tData = await tRes.json();
         (tData.results || []).slice(0, 20).forEach(tv => {
-          items.push({
+          const isAnimeTv = tv.original_language === 'ja' && (tv.genre_ids || []).includes(16);
+          const imgUrl = tv.backdrop_path
+            ? `https://image.tmdb.org/t/p/w780${tv.backdrop_path}`
+            : (tv.poster_path ? `https://image.tmdb.org/t/p/w500${tv.poster_path}` : '');
+          registerItem({
             id: `tmdb-tv-${tv.id}`,
             title: tv.name || tv.original_name || 'Sem título',
             originalTitle: tv.original_name || '',
-            type: 'serie',
-            platform: 'Netflix',
+            type: isAnimeTv ? 'anime' : 'serie',
+            platform: isAnimeTv ? 'Crunchyroll' : 'Netflix',
             date: tv.first_air_date || '',
             dateLabel: tv.first_air_date || '2027 (Sem data)',
-            tag: 'TMDB · Série',
-            genre: 'Série · Lançamento 2027',
+            tag: isAnimeTv ? 'TMDB · Anime' : 'TMDB · Série',
+            genre: isAnimeTv ? 'Anime · Lançamento 2027' : 'Série · Lançamento 2027',
             credits: 'Atualizado via TMDB',
             synopsis: tv.overview || 'Sinopse ainda não disponível em português no TMDB.',
             note: 'Sincronizado automaticamente via servidor (TMDB).',
-            posterUrl: tv.poster_path ? `https://image.tmdb.org/t/p/w500${tv.poster_path}` : '',
+            posterUrl: imgUrl,
             sourceUrl: `https://www.themoviedb.org/tv/${tv.id}`
-          });
+          }, true);
         });
       }
     } catch (e) {}
   }
 
-  // 2. MyAnimeList via public Jikan API v4 (no key required)
+  // 2. MyAnimeList via public Jikan API v4 (skip any title already returned by TMDB)
   try {
-    const jRes = await fetch('https://api.jikan.moe/v4/seasons/upcoming?limit=25');
+    const jRes = await fetch('https://api.jikan.moe/v4/seasons/upcoming?limit=25', {
+      headers: { 'Accept': 'application/json', 'User-Agent': 'StreamRadar/1.0' }
+    });
     if (jRes.ok) {
       const jData = await jRes.json();
       (jData.data || []).forEach(a => {
         const airedFrom = a.aired?.from ? a.aired.from.slice(0, 10) : '';
         const yearNum = a.year || (airedFrom ? parseInt(airedFrom.slice(0, 4), 10) : 0);
         if (yearNum && yearNum > 2027) return;
-        items.push({
+        const jItem = {
           id: `mal-${a.mal_id}`,
           title: a.title_english || a.title || 'Anime sem título',
+          originalTitle: a.title || a.title_japanese || '',
           type: 'anime',
           platform: 'Crunchyroll',
           date: airedFrom,
@@ -81,7 +147,8 @@ export default async function handler(req, res) {
           note: 'Sincronizado automaticamente via servidor (Jikan/MyAnimeList).',
           posterUrl: a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || '',
           sourceUrl: a.url || `https://myanimelist.net/anime/${a.mal_id}`
-        });
+        };
+        registerItem(jItem, false);
       });
     }
   } catch (e) {}
