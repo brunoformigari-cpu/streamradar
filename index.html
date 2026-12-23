@@ -3842,16 +3842,89 @@
       showToast('Backup JSON exportado!');
     });
 
-    function upsertSyncedItem(candidate) {
-      const norm = normalizeTitle(candidate.title);
-      if (!norm) return 'skipped';
+    function canonBaseKey(str) {
+      return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\(([^)]*(?:temporada|temp\.?|season|parte|part|cour|estagios|stages|arco|arc|202\d|\d+[aa])[^)]*)\)/gi, ' ')
+        .replace(/[-–—:]\s*(?:\d+[aa]?\s*)?(?:temporada|temp\.?|season|parte|part|cour|estagios|stages|arco|arc)\b.*$/gi, ' ')
+        .replace(/\b(?:t\d+|s\d+|\d+(?:st|nd|rd|th)?\s*(?:temporada|temp\.?|season)|temporada\s*\d+|season\s*\d+|part\s*\d+|parte\s*\d+|cour\s*\d+)\b/gi, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    }
 
-      const baseMatch = BASE_RELEASES.find(b => normalizeTitle(b.title) === norm || (candidate.originalTitle && normalizeTitle(b.title) === normalizeTitle(candidate.originalTitle)));
+    function getCanonKeys(item) {
+      const keys = new Set();
+      const add = (s) => {
+        const k = canonBaseKey(s);
+        if (k && k.length >= 2) keys.add(k);
+      };
+      add(item && item.title);
+      add(item && item.originalTitle);
+      const parens = [...String((item && item.title) || '').matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim());
+      parens.forEach(p => {
+        if (!/(?:temporada|temp\.?|season|parte|part|cour|est[aá]gios|stages|arco|arc|202\d|\d+[ªº])/i.test(p)) add(p);
+      });
+      const mainPart = String((item && item.title) || '').split(':')[0];
+      if (mainPart && mainPart.trim().length >= 4) add(mainPart);
+      return keys;
+    }
+
+    function sharesCanonKey(a, b) {
+      const ka = getCanonKeys(a);
+      const kb = getCanonKeys(b);
+      for (const k of ka) {
+        if (kb.has(k)) return true;
+      }
+      return false;
+    }
+
+    function dedupeSyncedReleases() {
+      const kept = [];
+      const ordered = [...(state.syncedReleases || [])].sort((a, b) => {
+        const aTmdb = String(a.id || '').startsWith('tmdb-') ? 0 : 1;
+        const bTmdb = String(b.id || '').startsWith('tmdb-') ? 0 : 1;
+        return aTmdb - bTmdb;
+      });
+      let removed = 0;
+      for (const item of ordered) {
+        const baseMatch = BASE_RELEASES.find(b => sharesCanonKey(b, item));
+        if (baseMatch) {
+          const prev = state.syncedOverrides[baseMatch.id] || {};
+          const patch = { ...prev };
+          if (!prev.posterUrl && item.posterUrl) patch.posterUrl = item.posterUrl;
+          if (!baseMatch.date && item.date && !prev.date) { patch.date = item.date; patch.dateLabel = formatDateBr(item.date); }
+          state.syncedOverrides[baseMatch.id] = patch;
+          removed++;
+          continue;
+        }
+        const dup = kept.find(k => k.id === item.id || sharesCanonKey(k, item));
+        if (dup) {
+          if (!dup.posterUrl && item.posterUrl) dup.posterUrl = item.posterUrl;
+          if (!dup.date && item.date) { dup.date = item.date; dup.dateLabel = formatDateBr(item.date); }
+          if (!dup.synopsis && item.synopsis) dup.synopsis = item.synopsis;
+          removed++;
+          continue;
+        }
+        kept.push(item);
+      }
+      if (removed > 0) {
+        state.syncedReleases = kept;
+        saveState();
+      }
+    }
+
+    function upsertSyncedItem(candidate) {
+      const keys = getCanonKeys(candidate);
+      if (keys.size === 0) return 'skipped';
+
+      const baseMatch = BASE_RELEASES.find(b => sharesCanonKey(b, candidate));
       if (baseMatch) {
         const prev = state.syncedOverrides[baseMatch.id] || {};
         const patch = { ...prev };
         let changed = false;
-        if (!baseMatch.date && candidate.date) { patch.date = candidate.date; patch.dateLabel = formatDateBr(candidate.date); changed = true; }
+        if (!baseMatch.date && candidate.date && !prev.date) { patch.date = candidate.date; patch.dateLabel = formatDateBr(candidate.date); changed = true; }
         if (candidate.title && candidate.originalTitle && candidate.title !== candidate.originalTitle && normalizeTitle(baseMatch.title) === normalizeTitle(candidate.originalTitle)) { patch.title = candidate.title; changed = true; }
         if (candidate.posterUrl && !prev.posterUrl) { patch.posterUrl = candidate.posterUrl; changed = true; }
         if (candidate.synopsis && (!baseMatch.synopsis || baseMatch.synopsis.length < 25) && !prev.synopsis) { patch.synopsis = candidate.synopsis; changed = true; }
@@ -3863,9 +3936,13 @@
         return 'skipped';
       }
 
-      const existingIdx = state.syncedReleases.findIndex(s => s.id === candidate.id || normalizeTitle(s.title) === norm);
+      const isCandidateMal = String(candidate.id || '').startsWith('mal-');
+      const existingIdx = state.syncedReleases.findIndex(s => s.id === candidate.id || sharesCanonKey(s, candidate));
       if (existingIdx >= 0) {
         const ex = state.syncedReleases[existingIdx];
+        const isExistingTmdb = String(ex.id || '').startsWith('tmdb-');
+        // Never overwrite or duplicate TMDB anime info with MyAnimeList/Jikan
+        if (isExistingTmdb && isCandidateMal) return 'skipped';
         let changed = false;
         if (!ex.date && candidate.date) { ex.date = candidate.date; ex.dateLabel = formatDateBr(candidate.date); changed = true; }
         if (candidate.posterUrl && !ex.posterUrl) { ex.posterUrl = candidate.posterUrl; changed = true; }
@@ -4297,7 +4374,8 @@
       setTimeout(loadPostersForVisibleCards, 60);
     };
 
-    // Init
+    // Init (clean any previously duplicated TMDB/MyAnimeList anime first)
+    dedupeSyncedReleases();
     renderAll();
     maybeAutoSyncOnLoad();
   </script>
