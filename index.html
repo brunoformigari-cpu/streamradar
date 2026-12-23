@@ -1608,7 +1608,7 @@
     {
       "id": "tomb-raider-t1",
       "title": "Tomb Raider",
-      "type": "serie",
+      "type": "anime",
       "platform": "Prime Video",
       "date": "",
       "dateLabel": "2027 (Sem data)",
@@ -4097,14 +4097,17 @@
       return item.trailerId || state.trailerCache[item.id] || '';
     }
 
+    const PENDING_OFFICIAL_TRAILERS = new Set(['frieren-s3', 'tensura-s4-p3', 'adultos-grown-ups-t1', 'overcompensating-t2', 'joseph-of-egypt-t1', 'assassins-creed-t1']);
     async function fetchTrailerFromYouTube(item, force = false) {
       if (!item) return null;
+      if (PENDING_OFFICIAL_TRAILERS.has(item.id)) return null;
       if (!force && state.trailerCache[item.id]) return state.trailerCache[item.id];
       const seasonTag = (item.tag && /temporada|temp\.?|season|parte|part/i.test(item.tag) && !/temporada|temp\.?|season/i.test(item.title || '')) ? ` ${item.tag}` : '';
       const query = `${item.title}${seasonTag} ${item.platform || ''} trailer oficial`.trim();
       if (location.protocol.startsWith('http')) {
         try {
           const params = new URLSearchParams({
+            id: item.id || '',
             q: query,
             title: item.title || '',
             tag: item.tag || '',
@@ -4596,6 +4599,7 @@
     }
 
     const CANON_ALIAS_GROUPS = [
+      ['the worlds finest assassin', 'the worlds finest assassin gets reincarnated in another world as an aristocrat', 'sekai saikou no ansatsusha isekai kizoku ni tensei suru', '世界最高の暗殺者 異世界貴族に転生する'],
       ['diarios de uma apotecaria', 'the apothecary diaries', 'kusuriya no hitorigoto', '薬屋のひとりごと'],
       ['frieren e a jornada para o alem', 'frieren beyond journeys end', 'sousou no frieren', '葬送のフリーレン'],
       ['that time i got reincarnated as a slime', 'tensura', 'tensei shitara slime datta ken', '転生したらスライムだった件'],
@@ -4685,6 +4689,16 @@
       const kb = getCanonKeys(b);
       for (const k of ka) {
         if (kb.has(k)) return true;
+      }
+      // Smart prefix containment for shortened anime/light-novel titles (same type only)
+      if (a.type === b.type && a.type !== 'filme') {
+        for (const x of ka) {
+          if (x.startsWith('alias_') || x.length < 18) continue;
+          for (const y of kb) {
+            if (y.startsWith('alias_') || y.length < 18) continue;
+            if (x.startsWith(y + ' ') || y.startsWith(x + ' ')) return true;
+          }
+        }
       }
       return false;
     }
@@ -5490,9 +5504,14 @@
     }
     if (!localStorage.getItem('streamradar_manual_trailers_v5')) {
       state.trailerCache = state.trailerCache || {};
-      if (!localStorage.getItem('streamradar_dedup_v2')) {
+      if (!localStorage.getItem('streamradar_dedup_v3')) {
         dedupeSyncedReleases();
-        localStorage.setItem('streamradar_dedup_v2', '1');
+        localStorage.setItem('streamradar_dedup_v3', '1');
+      }
+      if (!localStorage.getItem('streamradar_trailer_season_fix_v3')) {
+        state.trailerCache = {};
+        localStorage.setItem('streamradar_trailer_season_fix_v3', '1');
+        saveState();
       }
       if (!localStorage.getItem('streamradar_trailer_season_fix_v2')) {
         state.trailerCache = {};
