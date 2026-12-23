@@ -40,6 +40,13 @@ const TITLE_ALIASES = {
   'criminal heranca do crime': 'Criminal Prime Video'
 };
 
+const PINNED_TMDB = {
+  'criminal': { endpoint: 'tv', id: 243214 },
+  'criminal heranca do crime': { endpoint: 'tv', id: 243214 },
+  'vingadores guerras secretas': { endpoint: 'movie', id: 1003598 },
+  'avengers secret wars': { endpoint: 'movie', id: 1003598 }
+};
+
 function norm(str) {
   return String(str || '')
     .toLowerCase()
@@ -72,25 +79,6 @@ function extractSeasonNumber(raw) {
   return m ? m[1] : '';
 }
 
-function extractTokens(str) {
-  const stop = new Set(['o', 'a', 'os', 'as', 'de', 'do', 'da', 'dos', 'das', 'e', 'em', 'no', 'na', 'um', 'uma', 'the', 'of', 'and', 'in', 'to', 'for', 'on', 'at', 'with', 'por', 'para', 'prime', 'video']);
-  return norm(str)
-    .split(/\s+/)
-    .filter(w => w.length >= 2 && !stop.has(w));
-}
-
-function titleMatches(vidTitleNorm, candidates) {
-  for (const cand of candidates) {
-    const tokens = extractTokens(cand);
-    if (!tokens.length) continue;
-    const matched = tokens.filter(t => vidTitleNorm.includes(t)).length;
-    const ratio = matched / tokens.length;
-    if (tokens.length <= 2 && matched === tokens.length) return true;
-    if (tokens.length > 2 && ratio >= 0.6) return true;
-  }
-  return false;
-}
-
 function buildSeasonRegex(n) {
   return new RegExp(
     `(?:\\b(?:season|temporada|temp\\.?|s|t)\\s*0?${n}\\b|\\b${n}(?:st|nd|rd|th|[ªº])\\s*(?:season|temporada|temp\\.?)\\b)`,
@@ -108,7 +96,119 @@ function detectMentionedSeasons(vidTitleRaw) {
   return found;
 }
 
-function scoreCandidate(item, targetCandidates, seasonNum) {
+function seasonOkForVideo(name, seasonNum) {
+  if (!seasonNum) return true;
+  const targetN = String(parseInt(seasonNum, 10));
+  const mentioned = detectMentionedSeasons(name);
+  if (parseInt(targetN, 10) >= 2) {
+    if (!mentioned.has(targetN)) return false;
+    for (const s of mentioned) {
+      if (s !== targetN) return false;
+    }
+    return true;
+  }
+  return mentioned.size === 0 || mentioned.has('1');
+}
+
+function extractTokens(str) {
+  const stop = new Set(['o', 'a', 'os', 'as', 'de', 'do', 'da', 'dos', 'das', 'e', 'em', 'no', 'na', 'um', 'uma', 'the', 'of', 'and', 'in', 'to', 'for', 'on', 'at', 'with', 'por', 'para', 'prime', 'video']);
+  return norm(str).split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
+}
+
+function titleMatches(vidTitleNorm, candidates) {
+  for (const cand of candidates) {
+    const tokens = extractTokens(cand);
+    if (!tokens.length) continue;
+    const matched = tokens.filter(t => vidTitleNorm.includes(t)).length;
+    if (tokens.length <= 2 && matched === tokens.length) return true;
+    if (tokens.length > 2 && matched / tokens.length >= 0.6) return true;
+  }
+  return false;
+}
+
+function tmdbAuth(tmdbKey) {
+  const isBearer = tmdbKey.startsWith('eyJ') || tmdbKey.length > 60;
+  return {
+    headers: isBearer ? { Authorization: `Bearer ${tmdbKey}`, 'Accept': 'application/json' } : { 'Accept': 'application/json' },
+    keyParam: isBearer ? '' : `&api_key=${encodeURIComponent(tmdbKey)}`,
+    firstKeyParam: isBearer ? '' : `?api_key=${encodeURIComponent(tmdbKey)}`
+  };
+}
+
+function pickBestTmdbVideo(videos, seasonNum) {
+  const yt = (videos || []).filter(v => v.site === 'YouTube' && v.key && (v.type === 'Trailer' || v.type === 'Teaser'));
+  if (!yt.length) return null;
+  const filtered = yt.filter(v => seasonOkForVideo(v.name || '', seasonNum));
+  const pool = filtered.length ? filtered : (seasonNum && parseInt(seasonNum, 10) >= 2 ? [] : yt);
+  if (!pool.length) return null;
+  pool.sort((a, b) => {
+    const score = (v) => (v.official ? 40 : 0) + (v.type === 'Trailer' ? 20 : 10) + (v.iso_639_1 === 'pt' ? 10 : 0);
+    return score(b) - score(a);
+  });
+  return pool[0];
+}
+
+// 1. ZERO-QUOTA: TMDB /videos endpoint (official YouTube trailer keys, pt-BR then en-US)
+async function fetchTrailerFromTMDB(candidates, seasonNum, tmdbKey, rawTitleNorm) {
+  if (!tmdbKey) return null;
+  const { headers, keyParam, firstKeyParam } = tmdbAuth(tmdbKey);
+  let target = PINNED_TMDB[rawTitleNorm] || null;
+
+  if (!target) {
+    for (const q of candidates.slice(0, 2)) {
+      const sUrl = `https://api.themoviedb.org/3/search/multi?language=pt-BR&query=${encodeURIComponent(q)}&page=1${keyParam}`;
+      const sResp = await fetch(sUrl, { headers });
+      if (!sResp.ok) continue;
+      const sData = await sResp.json();
+      const hit = (sData.results || []).find(r => (r.media_type === 'movie' || r.media_type === 'tv') && r.id);
+      if (hit) {
+        target = { endpoint: hit.media_type, id: hit.id };
+        break;
+      }
+    }
+  }
+  if (!target) return null;
+
+  for (const lang of ['pt-BR', 'en-US']) {
+    const sep = firstKeyParam ? '&' : '?';
+    const vUrl = `https://api.themoviedb.org/3/${target.endpoint}/${target.id}/videos${firstKeyParam}${sep}language=${lang}`;
+    const vResp = await fetch(vUrl, { headers });
+    if (!vResp.ok) continue;
+    const vData = await vResp.json();
+    const best = pickBestTmdbVideo(vData.results || [], seasonNum);
+    if (best) {
+      return { videoId: best.key, title: best.name || '', channelTitle: 'TMDB Official', status: 'found', source: 'tmdb' };
+    }
+  }
+  return null;
+}
+
+// 2. ZERO-QUOTA: AniList GraphQL trailer (exact official YouTube trailer ID for anime)
+async function fetchTrailerFromAniList(candidates, seasonNum) {
+  const q = candidates[0];
+  if (!q) return null;
+  const search = seasonNum && parseInt(seasonNum, 10) >= 2 ? `${q} Season ${seasonNum}` : q;
+  const gql = `query ($search: String) {
+    Media(search: $search, type: ANIME, sort: POPULARITY_DESC) {
+      title { romaji english }
+      trailer { id site }
+    }
+  }`;
+  const resp = await fetch('https://graphql.anilist.co', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'StreamRadar/1.0' },
+    body: JSON.stringify({ query: gql, variables: { search } })
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  const m = data?.data?.Media;
+  if (!m || m.trailer?.site !== 'youtube' || !m.trailer?.id) return null;
+  const aniTitle = `${m.title?.english || ''} ${m.title?.romaji || ''}`;
+  if (!seasonOkForVideo(aniTitle, seasonNum) && parseInt(seasonNum || '1', 10) >= 2) return null;
+  return { videoId: m.trailer.id, title: m.title?.english || m.title?.romaji || '', channelTitle: 'AniList Official', status: 'found', source: 'anilist' };
+}
+
+function scoreYtCandidate(item, targetCandidates, seasonNum) {
   const vidTitleRaw = item?.snippet?.title || '';
   const channelRaw = item?.snippet?.channelTitle || '';
   const vidTitle = norm(vidTitleRaw);
@@ -118,21 +218,7 @@ function scoreCandidate(item, targetCandidates, seasonNum) {
   if (BLOCKED_TITLE_RE.test(vidTitleRaw)) return -1;
   if (!TRAILER_INTENT_RE.test(vidTitleRaw)) return -1;
   if (!titleMatches(vidTitle, targetCandidates)) return -1;
-
-  // STRICT SEASON VERIFICATION:
-  // If requesting Season 2, 3, 4..., NEVER accept Season 1 or a generic season-less trailer!
-  if (seasonNum) {
-    const targetN = String(parseInt(seasonNum, 10));
-    const mentioned = detectMentionedSeasons(vidTitleRaw);
-    if (parseInt(targetN, 10) >= 2) {
-      if (!mentioned.has(targetN)) return -1;
-      for (const s of mentioned) {
-        if (s !== targetN) return -1;
-      }
-    } else if (mentioned.size > 0 && !mentioned.has('1')) {
-      return -1;
-    }
-  }
+  if (!seasonOkForVideo(vidTitleRaw, seasonNum)) return -1;
 
   let score = 0;
   if (OFFICIAL_CHANNEL_RE.test(channelRaw)) score += 50;
@@ -152,23 +238,13 @@ function scoreCandidate(item, targetCandidates, seasonNum) {
   return score;
 }
 
-async function runYtSearch(query, apiKey) {
-  const url =
-    'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&videoEmbeddable=true' +
-    `&q=${encodeURIComponent(query)}&key=${encodeURIComponent(apiKey)}`;
-  const r = await fetch(url);
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error?.message || 'YouTube API error');
-  return data.items || [];
-}
-
 export default async function handler(req, res) {
   const rawQ = String(req.query.q || '').trim();
   const rawTitle = String(req.query.title || rawQ.replace(/trailer.*$/i, '')).trim();
-  const apiKey = process.env.YOUTUBE_API_KEY;
+  const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
+  const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
 
   if (!rawQ && !rawTitle) return res.status(400).json({ error: 'Missing query parameter q' });
-  if (!apiKey) return res.status(503).json({ error: 'YOUTUBE_API_KEY not configured on server' });
 
   const cleanPt = cleanTargetTitle(rawTitle);
   const seasonNum = extractSeasonNumber(rawTitle);
@@ -176,33 +252,58 @@ export default async function handler(req, res) {
   const aliasEn = TITLE_ALIASES[norm(cleanPt)] || '';
 
   const matchCandidates = [...new Set([
-    cleanPt,
-    ...parenAlts,
     aliasEn,
+    ...parenAlts,
+    cleanPt,
     ...(cleanPt.includes(':') ? cleanPt.split(':').map(s => s.trim()).filter(s => s.length >= 4) : [])
   ].filter(Boolean))];
 
-  const seasonEn = seasonNum ? ` Season ${seasonNum}` : '';
-  const searchQueries = [...new Set([
-    `${aliasEn || parenAlts[0] || cleanPt}${seasonEn} official trailer`,
-    `${cleanPt} trailer oficial`
-  ].map(q => q.replace(/\s+/g, ' ').trim()))];
-
+  // 1. Try TMDB /videos FIRST (zero YouTube API quota!)
   try {
+    const tmdbHit = await fetchTrailerFromTMDB(matchCandidates, seasonNum, tmdbKey, norm(cleanPt));
+    if (tmdbHit) {
+      res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+      return res.status(200).json(tmdbHit);
+    }
+  } catch (e) {}
+
+  // 2. Try AniList GraphQL trailer SECOND (zero YouTube API quota!)
+  try {
+    const aniHit = await fetchTrailerFromAniList(matchCandidates, seasonNum);
+    if (aniHit) {
+      res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+      return res.status(200).json(aniHit);
+    }
+  } catch (e) {}
+
+  // 3. Fallback to YouTube Data API v3 (single query to conserve quota)
+  if (!apiKey) {
+    res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=43200');
+    return res.status(200).json({ videoId: null, status: 'pending' });
+  }
+
+  const seasonEn = seasonNum ? ` Season ${seasonNum}` : '';
+  const singleQuery = `${aliasEn || parenAlts[0] || cleanPt}${seasonEn} official trailer`.replace(/\s+/g, ' ').trim();
+  try {
+    const url =
+      'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&videoEmbeddable=true' +
+      `&q=${encodeURIComponent(singleQuery)}&key=${encodeURIComponent(apiKey)}`;
+    const r = await fetch(url);
+    const data = await r.json();
+    // If YouTube daily quota is exceeded, gracefully return pending instead of breaking the UI!
+    if (!r.ok) {
+      res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=21600');
+      return res.status(200).json({ videoId: null, status: 'quota_exceeded' });
+    }
+
     let best = null;
     let bestScore = -1;
-
-    for (const q of searchQueries) {
-      const items = await runYtSearch(q, apiKey);
-      for (const item of items) {
-        const s = scoreCandidate(item, matchCandidates, seasonNum);
-        if (s > bestScore) {
-          bestScore = s;
-          best = item;
-        }
+    for (const item of (data.items || [])) {
+      const s = scoreYtCandidate(item, matchCandidates, seasonNum);
+      if (s > bestScore) {
+        bestScore = s;
+        best = item;
       }
-      // If we found a strong official match in Pass 1, return immediately to save quota
-      if (best && bestScore >= 70) break;
     }
 
     if (!best || bestScore < 20) {
@@ -215,10 +316,11 @@ export default async function handler(req, res) {
       videoId: best.id.videoId,
       title: best.snippet?.title || '',
       channelTitle: best.snippet?.channelTitle || '',
-      status: 'found'
+      status: 'found',
+      source: 'youtube'
     });
   } catch (err) {
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(200).json({ videoId: null, status: 'pending' });
   }
 }
