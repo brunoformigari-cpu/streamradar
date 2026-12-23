@@ -93,6 +93,10 @@
           <i data-lucide="layout-grid" class="w-4 h-4"></i>
           <span class="hidden md:inline">Lançamentos</span>
         </button>
+        <button data-view="news" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="newspaper" class="w-4 h-4"></i>
+          <span class="hidden md:inline">Notícias</span>
+        </button>
         <button data-view="calendar" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap">
           <i data-lucide="calendar-days" class="w-4 h-4"></i>
           <span class="hidden md:inline">Calendário</span>
@@ -279,6 +283,48 @@
         <h3 class="text-base font-semibold text-white">Nenhum lançamento encontrado</h3>
         <p class="text-sm text-slate-400">Tente limpar os filtros ou buscar por outro termo.</p>
         <button id="clearFiltersBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">Limpar filtros</button>
+      </div>
+    </section>
+
+    <!-- NEWS VIEW -->
+    <section id="view-news" class="hidden space-y-6">
+      <div class="glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div class="space-y-1">
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
+              <i data-lucide="newspaper" class="w-6 h-6 text-indigo-400"></i>
+              Notícias
+            </h1>
+            <p id="newsMetaLabel" class="text-xs sm:text-sm text-slate-400">Atualizado automaticamente · IGN Brasil, Jovem Nerd, Omelete, AdoroCinema, Crunchyroll e portais de anime</p>
+          </div>
+          <div class="relative w-full md:w-64">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="newsSearchInput" type="text" placeholder="Pesquisar notícias..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-black/30 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500/70 transition" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-news-cat="all" class="news-cat-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-indigo-600 text-white shadow">Todas</button>
+            <button type="button" data-news-cat="filme" class="news-cat-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Filmes</button>
+            <button type="button" data-news-cat="serie" class="news-cat-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Séries</button>
+            <button type="button" data-news-cat="anime" class="news-cat-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Animes</button>
+          </div>
+          <span id="newsCountLabel" class="text-xs font-medium text-slate-400"></span>
+        </div>
+      </div>
+
+      <div id="newsLoading" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="glass rounded-2xl overflow-hidden animate-pulse h-80"></div>
+        <div class="glass rounded-2xl overflow-hidden animate-pulse h-80"></div>
+        <div class="glass rounded-2xl overflow-hidden animate-pulse h-80"></div>
+      </div>
+
+      <div id="newsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+
+      <div id="newsEmpty" class="hidden glass rounded-2xl p-10 text-center space-y-2">
+        <i data-lucide="newspaper" class="w-10 h-10 text-slate-500 mx-auto"></i>
+        <p class="text-base font-semibold text-white">Nenhuma notícia encontrada.</p>
+        <p class="text-sm text-slate-400">Tente limpar a busca ou escolher outra categoria acima.</p>
       </div>
     </section>
 
@@ -3054,6 +3100,8 @@
     const state = {
       view: 'month',
       monthTypeFilter: 'all',
+      newsCategory: 'all',
+      newsSearch: '',
       typeFilter: 'all',
       platformFilter: 'all',
       periodFilter: 'all',
@@ -3536,7 +3584,7 @@
     }
 
     function renderViews() {
-      ['month', 'catalog', 'calendar', 'saved'].forEach(v => {
+      ['month', 'catalog', 'news', 'calendar', 'saved'].forEach(v => {
         document.getElementById(`view-${v}`).classList.toggle('hidden', state.view !== v);
       });
       document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -4723,6 +4771,138 @@
     renderAll = function() {
       _origRenderAllForDaily();
       if (state.view === 'catalog') initDailyCarousel();
+    };
+
+        // --- News Tab (RSS via /api/news) ---
+    let _newsArticles = [];
+    let _newsLoadedAt = 0;
+    let _newsFetching = false;
+
+    function formatRelativeTime(iso) {
+      if (!iso) return 'Recente';
+      const ts = Date.parse(iso);
+      if (Number.isNaN(ts)) return 'Recente';
+      const diffMin = Math.max(1, Math.floor((Date.now() - ts) / 60000));
+      if (diffMin < 60) return `Há ${diffMin} min`;
+      const diffH = Math.floor(diffMin / 60);
+      if (diffH < 24) return `Há ${diffH} ${diffH === 1 ? 'hora' : 'horas'}`;
+      const diffD = Math.floor(diffH / 24);
+      if (diffD < 7) return `Há ${diffD} ${diffD === 1 ? 'dia' : 'dias'}`;
+      return formatDateBr(iso.slice(0, 10));
+    }
+
+    const NEWS_CAT_STYLE = {
+      filme: { label: 'Filme', cls: 'bg-blue-500/20 text-blue-200 border-blue-400/30', grad: 'from-blue-950/90 via-indigo-950/60 to-slate-950', icon: 'film' },
+      serie: { label: 'Série', cls: 'bg-purple-500/20 text-purple-200 border-purple-400/30', grad: 'from-purple-950/90 via-fuchsia-950/50 to-slate-950', icon: 'tv' },
+      anime: { label: 'Anime', cls: 'bg-amber-500/20 text-amber-200 border-amber-400/30', grad: 'from-amber-950/90 via-orange-950/50 to-slate-950', icon: 'sparkles' }
+    };
+
+    function createNewsCardHtml(a) {
+      const cat = NEWS_CAT_STYLE[a.category] || NEWS_CAT_STYLE.filme;
+      return `
+        <article class="glass rounded-2xl overflow-hidden card-hover flex flex-col group">
+          <div class="relative h-44 bg-gradient-to-br ${cat.grad} overflow-hidden border-b border-white/[0.06]">
+            ${a.image
+              ? `<img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" loading="lazy" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition duration-500" />`
+              : `<div class="absolute inset-0 flex items-center justify-center opacity-20"><i data-lucide="${cat.icon}" class="w-16 h-16 text-white"></i></div>`}
+            <div class="absolute inset-0 bg-gradient-to-t from-[#07090e]/85 via-transparent to-black/20 pointer-events-none"></div>
+          </div>
+          <div class="p-4 flex-1 flex flex-col gap-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${cat.cls}">${cat.label}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/[0.06] text-slate-300 border border-white/[0.08]">${escapeHtml(a.source || 'Portal')}</span>
+            </div>
+            <h3 class="text-sm sm:text-[15px] font-bold text-white leading-snug line-clamp-3 group-hover:text-indigo-200 transition">${escapeHtml(a.title)}</h3>
+            <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed flex-1">${escapeHtml(a.summary || '')}</p>
+            <div class="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-slate-400">
+              <span>${escapeHtml(formatRelativeTime(a.publishedAt))}</span>
+              <a href="${escapeHtml(a.link)}" target="_blank" rel="noopener noreferrer" class="text-indigo-300 hover:text-indigo-200 font-semibold inline-flex items-center gap-1">Ler matéria →</a>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderNews() {
+      document.querySelectorAll('.news-cat-btn').forEach(btn => {
+        const active = btn.dataset.newsCat === state.newsCategory;
+        btn.className = `news-cat-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap ${
+          active ? 'bg-indigo-600 text-white shadow' : 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-300'
+        }`;
+      });
+
+      const q = state.newsSearch.trim().toLowerCase();
+      const filtered = _newsArticles.filter(a => {
+        if (state.newsCategory !== 'all' && a.category !== state.newsCategory) return false;
+        if (q) {
+          const hay = `${a.title} ${a.summary} ${a.source}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const countEl = document.getElementById('newsCountLabel');
+      if (countEl) countEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'matéria' : 'matérias'}`;
+
+      const grid = document.getElementById('newsGrid');
+      const empty = document.getElementById('newsEmpty');
+      if (!_newsFetching && filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        grid.innerHTML = filtered.map(createNewsCardHtml).join('');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function ensureNewsLoaded() {
+      if (!location.protocol.startsWith('http')) return;
+      if (_newsFetching) return;
+      if (_newsArticles.length > 0 && Date.now() - _newsLoadedAt < 3600000) {
+        renderNews();
+        return;
+      }
+      _newsFetching = true;
+      const loading = document.getElementById('newsLoading');
+      const grid = document.getElementById('newsGrid');
+      const empty = document.getElementById('newsEmpty');
+      if (loading) loading.classList.remove('hidden');
+      if (empty) empty.classList.add('hidden');
+      if (grid && _newsArticles.length === 0) grid.innerHTML = '';
+      try {
+        const resp = await fetch('/api/news');
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data.articles)) {
+            _newsArticles = data.articles;
+            _newsLoadedAt = Date.now();
+          }
+        }
+      } catch (e) {}
+      _newsFetching = false;
+      if (loading) loading.classList.add('hidden');
+      renderNews();
+    }
+
+    document.querySelectorAll('.news-cat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.newsCategory = btn.dataset.newsCat;
+        renderNews();
+      });
+    });
+    const newsSearchEl = document.getElementById('newsSearchInput');
+    if (newsSearchEl) {
+      newsSearchEl.addEventListener('input', (e) => {
+        state.newsSearch = e.target.value;
+        renderNews();
+      });
+    }
+
+    const _origRenderAllForNews = renderAll;
+    renderAll = function() {
+      _origRenderAllForNews();
+      if (state.view === 'news') ensureNewsLoaded();
     };
 
         // Init (clean previously duplicated TMDB/MyAnimeList anime & wrong cached trailers)
