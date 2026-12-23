@@ -1,3 +1,18 @@
+const BLOCKED_DUP_TITLES = [
+  'o cara que estou a fim nao e um cara',
+  'o cara que estou a fim não é um cara',
+  '幼稚園wars',
+  'youchien wars',
+];
+
+function isBlockedDuplicateTitle(item) {
+  const raw = `${item?.title || ''} ${item?.originalTitle || ''}`.toLowerCase();
+  const clean = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, ' ').trim();
+  if (raw.includes('幼稚園wars') || raw.includes('幼稚園')) return true;
+  if (clean.includes('o cara que estou a fim nao e um cara')) return true;
+  return BLOCKED_DUP_TITLES.some(b => clean === b);
+}
+
 function normalizeBaseKey(raw) {
   return String(raw || '')
     .toLowerCase()
@@ -39,6 +54,7 @@ export default async function handler(req, res) {
   const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
 
   const registerItem = (item, isFromTmdb) => {
+    if (isBlockedDuplicateTitle(item)) return false;
     const keys = getTitleKeys(item);
     if (!isFromTmdb) {
       // Skip Jikan/MyAnimeList anime if TMDB already provided this title
