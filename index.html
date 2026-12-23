@@ -3171,10 +3171,10 @@
       const coverUrl = item.posterUrl || (getTrailerId(item) ? `https://i.ytimg.com/vi/${encodeURIComponent(getTrailerId(item))}/hqdefault.jpg` : '');
       return `
         <article class="glass rounded-2xl overflow-hidden card-hover flex flex-col cursor-pointer group" data-card-id="${escapeHtml(item.id)}">
-          <div class="relative h-44 p-3.5 bg-gradient-to-br ${pStyle.grad} border-b border-white/[0.06] flex flex-col justify-between overflow-hidden">
+          <div data-cover-box="${escapeHtml(item.id)}" class="relative h-44 p-3.5 bg-gradient-to-br ${pStyle.grad} border-b border-white/[0.06] flex flex-col justify-between overflow-hidden">
             ${coverUrl
-              ? `<img src="${escapeHtml(coverUrl)}" alt="Capa de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-95 group-hover:scale-105 transition duration-500 pointer-events-none" />`
-              : `<div class="absolute inset-0 flex items-center justify-center opacity-15 pointer-events-none"><i data-lucide="${tMeta.icon}" class="w-20 h-20 text-white"></i></div>`}
+              ? `<img data-cover-img="1" src="${escapeHtml(coverUrl)}" alt="Capa de ${escapeHtml(item.title)}" loading="lazy" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover object-top opacity-80 group-hover:opacity-95 group-hover:scale-105 transition duration-500 pointer-events-none" />`
+              : `<div data-cover-placeholder="1" class="absolute inset-0 flex items-center justify-center opacity-15 pointer-events-none"><i data-lucide="${tMeta.icon}" class="w-20 h-20 text-white"></i></div>`}
             <div class="absolute inset-0 bg-gradient-to-t from-[#07090e] via-[#07090e]/35 to-black/35 pointer-events-none"></div>
             <div class="relative z-10 flex items-start justify-between gap-2">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -4194,6 +4194,108 @@
         }
       } catch (e) {}
     }
+
+    const _posterChecked = new Set();
+    const _posterInFlight = new Set();
+    let _posterQueueRunning = false;
+    let _posterSaveTimer = null;
+
+    function schedulePosterSave() {
+      if (_posterSaveTimer) clearTimeout(_posterSaveTimer);
+      _posterSaveTimer = setTimeout(() => { saveState(); }, 600);
+    }
+
+    function applyCardCoverInDom(itemId, url, title) {
+      document.querySelectorAll(`[data-cover-box="${CSS.escape(itemId)}"]`).forEach(box => {
+        const placeholder = box.querySelector('[data-cover-placeholder]');
+        if (placeholder) placeholder.remove();
+        let img = box.querySelector('img[data-cover-img]');
+        if (!img) {
+          img = document.createElement('img');
+          img.setAttribute('data-cover-img', '1');
+          img.setAttribute('loading', 'lazy');
+          img.setAttribute('onerror', "this.style.display='none'");
+          img.alt = `Capa de ${title || ''}`;
+          img.className = 'absolute inset-0 w-full h-full object-cover object-top opacity-0 group-hover:opacity-95 group-hover:scale-105 transition duration-500 pointer-events-none';
+          box.insertBefore(img, box.firstChild);
+          requestAnimationFrame(() => { img.classList.remove('opacity-0'); img.classList.add('opacity-80'); });
+        } else if (img.src !== url) {
+          img.src = url;
+          img.style.display = '';
+        }
+      });
+    }
+
+    async function loadPostersForVisibleCards() {
+      if (!location.protocol.startsWith('http')) return;
+      if (_posterQueueRunning) return;
+      _posterQueueRunning = true;
+      try {
+        const mapById = new Map(allReleases().map(i => [i.id, i]));
+        const queue = [];
+        const seen = new Set();
+        document.querySelectorAll('[data-cover-box]').forEach(box => {
+          const id = box.getAttribute('data-cover-box');
+          if (!id || seen.has(id) || _posterChecked.has(id) || _posterInFlight.has(id)) return;
+          seen.add(id);
+          const item = mapById.get(id);
+          if (!item || item.posterUrl) { _posterChecked.add(id); return; }
+          queue.push(item);
+        });
+
+        for (let idx = 0; idx < queue.length; idx++) {
+          const item = queue[idx];
+          if (_posterChecked.has(item.id) || _posterInFlight.has(item.id)) continue;
+          _posterInFlight.add(item.id);
+          try {
+            const params = new URLSearchParams({
+              title: item.title || '',
+              type: item.type || 'serie'
+            });
+            if (item.originalTitle) params.set('originalTitle', item.originalTitle);
+            const resp = await fetch(`/api/poster?${params.toString()}`);
+            if (resp.ok) {
+              const data = await resp.json();
+              if (data && data.posterUrl) {
+                const isBase = BASE_RELEASES.some(b => b.id === item.id);
+                if (isBase) {
+                  const prev = state.syncedOverrides[item.id] || {};
+                  state.syncedOverrides[item.id] = { ...prev, posterUrl: data.posterUrl };
+                } else {
+                  const sIdx = state.syncedReleases.findIndex(s => s.id === item.id);
+                  if (sIdx >= 0) state.syncedReleases[sIdx].posterUrl = data.posterUrl;
+                }
+                applyCardCoverInDom(item.id, data.posterUrl, item.title);
+                schedulePosterSave();
+              }
+            }
+          } catch (e) {}
+          _posterInFlight.delete(item.id);
+          _posterChecked.add(item.id);
+          // Gentle throttle (especially for Jikan/MAL rate limits)
+          await new Promise(r => setTimeout(r, item.type === 'anime' ? 380 : 120));
+        }
+      } finally {
+        _posterQueueRunning = false;
+      }
+    }
+
+    // Hook into renderCatalog / renderSaved / renderAll so newly filtered cards load covers automatically
+    const _origRenderCatalogForPosters = renderCatalog;
+    renderCatalog = function() {
+      _origRenderCatalogForPosters();
+      setTimeout(loadPostersForVisibleCards, 60);
+    };
+    const _origRenderSavedForPosters = renderSaved;
+    renderSaved = function() {
+      _origRenderSavedForPosters();
+      setTimeout(loadPostersForVisibleCards, 60);
+    };
+    const _origRenderAllForPosters = renderAll;
+    renderAll = function() {
+      _origRenderAllForPosters();
+      setTimeout(loadPostersForVisibleCards, 60);
+    };
 
     // Init
     renderAll();
