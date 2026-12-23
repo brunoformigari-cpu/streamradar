@@ -100,10 +100,7 @@
       </nav>
 
       <div class="flex items-center gap-2 shrink-0">
-        <button id="openSettingsModalBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition relative" title="Configurar APIs (YouTube, TMDB e MyAnimeList)" aria-label="Configurar APIs">
-          <i data-lucide="settings" class="w-4 h-4"></i>
-          <span id="headerApiDot" class="hidden w-2 h-2 rounded-full bg-emerald-400 absolute top-1 right-1"></span>
-        </button>
+        <button id="openSettingsModalBtn" class="hidden" aria-hidden="true" tabindex="-1"></button>
         <button id="openAddModalBtn" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 shrink-0 whitespace-nowrap">
           <i data-lucide="plus" class="w-4 h-4"></i>
           <span class="hidden sm:inline">Adicionar</span>
@@ -306,8 +303,8 @@
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
           <span id="modalTrailerStatus" class="flex items-center gap-1.5"></span>
           <div class="flex items-center gap-2">
-            <button type="button" id="modalRefetchTrailerBtn" class="hidden hover:text-white underline underline-offset-2 transition">Buscar via API</button>
-            <button type="button" id="modalOpenApiSettingsBtn" class="text-indigo-300 hover:text-indigo-200 underline underline-offset-2 transition">Configurar chave YouTube API</button>
+            <button type="button" id="modalRefetchTrailerBtn" class="hidden hover:text-white underline underline-offset-2 transition">Recarregar trailer</button>
+            <button type="button" id="modalOpenApiSettingsBtn" class="hidden" aria-hidden="true" tabindex="-1"></button>
           </div>
         </div>
       </div>
@@ -3088,9 +3085,6 @@
       _s('statSaved', state.savedIds.length);
       _s('statReminded', state.remindedIds.length);
 
-      const apiDot = document.getElementById('headerApiDot');
-      if (apiDot) apiDot.classList.toggle('hidden', !(state.ytApiKey || state.tmdbApiKey));
-
       const badge = document.getElementById('navSavedBadge');
       if (state.savedIds.length > 0) {
         badge.textContent = state.savedIds.length;
@@ -3411,15 +3405,20 @@
       if (location.protocol.startsWith('http')) {
         try {
           const sRes = await fetch(`/api/trailer?q=${encodeURIComponent(query)}`);
+          const sData = await sRes.json().catch(() => ({}));
           if (sRes.ok) {
-            const sData = await sRes.json();
             if (sData && sData.videoId) {
               state.trailerCache[item.id] = sData.videoId;
               saveState();
               return sData.videoId;
             }
+            if (!state.ytApiKey) return null;
+          } else if (!state.ytApiKey && sData && sData.error) {
+            throw new Error(sData.error);
           }
-        } catch (e) {}
+        } catch (e) {
+          if (!state.ytApiKey) throw e;
+        }
       }
       if (!state.ytApiKey) return null;
       const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&videoEmbeddable=true&q=${encodeURIComponent(query)}&key=${encodeURIComponent(state.ytApiKey)}`;
@@ -3474,8 +3473,8 @@
             <i data-lucide="play" class="w-5 h-5 text-white fill-white ml-0.5"></i>
           </div>
           <div>
-            <p class="text-xs sm:text-sm font-semibold text-white">${state.ytApiKey ? 'Trailer não encontrado na API' : 'Buscar trailer no YouTube'}</p>
-            <p class="text-[11px] text-slate-400">${state.ytApiKey ? 'Clique para abrir a busca direta no YouTube' : 'Configure sua chave YouTube API v3 na engrenagem para tocar aqui'}</p>
+            <p class="text-xs sm:text-sm font-semibold text-white">${(state.ytApiKey || location.protocol.startsWith('http')) ? 'Abrir busca de trailer no YouTube' : 'Buscar trailer no YouTube'}</p>
+            <p class="text-[11px] text-slate-400">${(state.ytApiKey || location.protocol.startsWith('http')) ? 'Nenhum vídeo incorporável retornado agora — clique para buscar' : 'Configure sua chave YouTube API v3 na engrenagem para tocar aqui'}</p>
           </div>
         </a>
       `;
@@ -3614,14 +3613,16 @@
       const mtw = document.getElementById('modalTrailerWrap');
       const mtStatus = document.getElementById('modalTrailerStatus');
       const refetchBtn = document.getElementById('modalRefetchTrailerBtn');
+      const isHosted = location.protocol.startsWith('http');
+      const canFetchTrailer = Boolean(state.ytApiKey || isHosted);
       const hasKnownTrailer = Boolean(getTrailerId(item));
-      refetchBtn.classList.toggle('hidden', !state.ytApiKey);
+      refetchBtn.classList.toggle('hidden', !canFetchTrailer);
 
       if (hasKnownTrailer) {
         mtw.innerHTML = buildTrailerHtml(item);
         bindTrailerPlayers(mtw);
-        mtStatus.textContent = state.trailerCache[item.id] ? 'Carregado via YouTube API v3 (cache local)' : 'Trailer oficial incorporado';
-      } else if (state.ytApiKey) {
+        mtStatus.textContent = state.trailerCache[item.id] ? 'Trailer carregado automaticamente' : 'Trailer oficial incorporado';
+      } else if (canFetchTrailer) {
         mtw.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-300 bg-slate-950/80"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-400"></i><span class="text-xs">Buscando trailer incorporável no YouTube...</span></div>`;
         mtStatus.textContent = 'Consultando YouTube Data API v3...';
         fetchTrailerFromYouTube(item).then((vid) => {
@@ -3638,7 +3639,7 @@
         }).catch((err) => {
           if (state.activeModalId !== item.id) return;
           mtw.innerHTML = buildTrailerHtml(item);
-          mtStatus.textContent = 'Erro na API: ' + (err.message || 'verifique sua chave.');
+          mtStatus.textContent = 'Não foi possível carregar automaticamente: ' + (err.message || 'verifique as variáveis na Vercel.');
           if (window.lucide) lucide.createIcons();
         });
       } else {
@@ -4145,7 +4146,7 @@
     });
     document.getElementById('modalRefetchTrailerBtn').addEventListener('click', () => {
       const item = allReleases().find(i => i.id === state.activeModalId);
-      if (!item || !state.ytApiKey) return;
+      if (!item || (!state.ytApiKey && !location.protocol.startsWith('http'))) return;
       const mtw = document.getElementById('modalTrailerWrap');
       const mtStatus = document.getElementById('modalTrailerStatus');
       mtw.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-300 bg-slate-950/80"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-400"></i><span class="text-xs">Buscando trailer novamente...</span></div>`;
@@ -4187,7 +4188,10 @@
           localStorage.setItem('streamradar_last_autosync_ts', String(Date.now()));
           state.lastSyncAt = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
           saveState();
-          if (added > 0 || updated > 0) renderAll();
+          if (added > 0 || updated > 0) {
+            renderAll();
+            showToast(`Catálogo atualizado automaticamente (+${added} novos, ${updated} atualizados)`);
+          }
         }
       } catch (e) {}
     }
