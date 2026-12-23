@@ -3236,11 +3236,56 @@
 
       const grid = document.getElementById('cardsGrid');
       const empty = document.getElementById('catalogEmpty');
+      const isCinemaMovie = (m) => {
+        if (m.type !== 'filme') return false;
+        const hay = `${m.tag || ''} ${m.note || ''} ${m.platform || ''}`.toLowerCase();
+        return hay.includes('cinema') || hay.includes('nos cinemas');
+      };
       if (items.length === 0) {
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5';
         grid.innerHTML = '';
         empty.classList.remove('hidden');
+      } else if (state.typeFilter === 'filme') {
+        empty.classList.add('hidden');
+        const cinemaItems = items.filter(isCinemaMovie);
+        const streamingItems = items.filter(m => !isCinemaMovie(m));
+        grid.className = 'space-y-8';
+        let sectionsHtml = '';
+        if (cinemaItems.length > 0) {
+          sectionsHtml += `
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+                <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <i data-lucide="clapperboard" class="w-5 h-5 text-amber-400"></i>
+                  Estreias no Cinema
+                </h3>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/25">${cinemaItems.length} ${cinemaItems.length === 1 ? 'filme' : 'filmes'}</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+                ${cinemaItems.map(createCardHtml).join('')}
+              </div>
+            </div>`;
+        }
+        if (streamingItems.length > 0) {
+          sectionsHtml += `
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+                <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <i data-lucide="tv" class="w-5 h-5 text-indigo-400"></i>
+                  Direto no Streaming
+                </h3>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">${streamingItems.length} ${streamingItems.length === 1 ? 'filme' : 'filmes'}</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+                ${streamingItems.map(createCardHtml).join('')}
+              </div>
+            </div>`;
+        }
+        grid.innerHTML = sectionsHtml;
+        bindCardEvents(grid);
       } else {
         empty.classList.add('hidden');
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5';
         grid.innerHTML = items.map(createCardHtml).join('');
         bindCardEvents(grid);
       }
@@ -3400,7 +3445,7 @@
       const query = `${item.title} ${item.platform || ''} trailer oficial`.trim();
       if (location.protocol.startsWith('http')) {
         try {
-          const sRes = await fetch(`/api/trailer?q=${encodeURIComponent(query)}`);
+          const sRes = await fetch(`/api/trailer?q=${encodeURIComponent(query)}&title=${encodeURIComponent(item.title || '')}`);
           const sData = await sRes.json().catch(() => ({}));
           if (sRes.ok) {
             if (sData && sData.videoId) {
@@ -3469,8 +3514,8 @@
             <i data-lucide="play" class="w-5 h-5 text-white fill-white ml-0.5"></i>
           </div>
           <div>
-            <p class="text-xs sm:text-sm font-semibold text-white">${(state.ytApiKey || location.protocol.startsWith('http')) ? 'Abrir busca de trailer no YouTube' : 'Buscar trailer no YouTube'}</p>
-            <p class="text-[11px] text-slate-400">${(state.ytApiKey || location.protocol.startsWith('http')) ? 'Nenhum vídeo incorporável retornado agora — clique para buscar' : 'Configure sua chave YouTube API v3 na engrenagem para tocar aqui'}</p>
+            <p class="text-xs sm:text-sm font-semibold text-white">Trailer oficial ainda não divulgado</p>
+            <p class="text-[11px] text-slate-400">Atualiza automaticamente quando o estúdio lançar — clique para buscar no YouTube</p>
           </div>
         </a>
       `;
@@ -3629,7 +3674,7 @@
             mtStatus.textContent = 'Trailer encontrado via YouTube API v3';
           } else {
             mtw.innerHTML = buildTrailerHtml(item);
-            mtStatus.textContent = 'Nenhum trailer incorporável encontrado.';
+            mtStatus.textContent = 'Trailer oficial ainda não divulgado (verificação automática ativa).';
           }
           if (window.lucide) lucide.createIcons();
         }).catch((err) => {
@@ -4374,7 +4419,12 @@
       setTimeout(loadPostersForVisibleCards, 60);
     };
 
-    // Init (clean any previously duplicated TMDB/MyAnimeList anime first)
+    // Init (clean previously duplicated TMDB/MyAnimeList anime & wrong cached trailers)
+    if (!localStorage.getItem('streamradar_trailer_v2_cleaned')) {
+      state.trailerCache = {};
+      saveState();
+      localStorage.setItem('streamradar_trailer_v2_cleaned', '1');
+    }
     dedupeSyncedReleases();
     renderAll();
     maybeAutoSyncOnLoad();
