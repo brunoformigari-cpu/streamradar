@@ -114,36 +114,6 @@
 
     <!-- MONTH (NEXT 30 DAYS) VIEW -->
     <section id="view-month" class="space-y-6">
-      <div class="glass rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div class="space-y-1.5">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
-              <i data-lucide="flame" class="w-3.5 h-3.5"></i>
-              Próximos 30 dias
-            </span>
-            <span id="monthCountPill" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/[0.06] text-slate-200 border border-white/10">0 estreias</span>
-          </div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Estreias do Mês</h1>
-          <p id="monthWindowLabel" class="text-xs sm:text-sm text-slate-400"></p>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" data-month-type="all" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">Todos</button>
-          <button type="button" data-month-type="filme" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Filmes</button>
-          <button type="button" data-month-type="serie" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Séries</button>
-          <button type="button" data-month-type="anime" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Animes</button>
-        </div>
-      </div>
-
-      <div id="monthGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5"></div>
-      <div id="monthEmpty" class="hidden glass rounded-2xl p-10 text-center space-y-2">
-        <i data-lucide="calendar-x" class="w-10 h-10 text-slate-500 mx-auto"></i>
-        <p class="text-base font-semibold text-white">Nenhuma estreia nos próximos 30 dias para esse filtro.</p>
-        <p class="text-sm text-slate-400">Troque o filtro acima ou abra a aba Lançamentos para ver todo o catálogo de 2027.</p>
-      </div>
-    </section>
-
-    <!-- CATALOG VIEW -->
-    <section id="view-catalog" class="hidden space-y-6 sm:space-y-8">
       <!-- Hero Spotlight (Destaque da semana) -->
       <div class="relative rounded-3xl overflow-hidden border border-white/10 hero-mesh p-5 sm:p-7 shadow-2xl">
         <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
@@ -176,6 +146,82 @@
 
           <div class="lg:col-span-5 w-full">
             <div id="heroTrailerWrap" class="aspect-video w-full rounded-2xl overflow-hidden border border-white/15 bg-black/50 shadow-xl"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
+              <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+              Próximos 30 dias
+            </span>
+            <span id="monthCountPill" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/[0.06] text-slate-200 border border-white/10">0 estreias</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Estreias do Mês</h1>
+          <p id="monthWindowLabel" class="text-xs sm:text-sm text-slate-400"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-month-type="all" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">Todos</button>
+          <button type="button" data-month-type="filme" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Filmes</button>
+          <button type="button" data-month-type="serie" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Séries</button>
+          <button type="button" data-month-type="anime" class="month-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-white/[0.04] hover:bg-white/[0.08] text-slate-300">Animes</button>
+        </div>
+      </div>
+
+      <div id="monthGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5"></div>
+      <div id="monthEmpty" class="hidden glass rounded-2xl p-10 text-center space-y-2">
+        <i data-lucide="calendar-x" class="w-10 h-10 text-slate-500 mx-auto"></i>
+        <p class="text-base font-semibold text-white">Nenhuma estreia nos próximos 30 dias para esse filtro.</p>
+        <p class="text-sm text-slate-400">Troque o filtro acima ou abra a aba Lançamentos para ver todo o catálogo de 2027.</p>
+      </div>
+    </section>
+
+    <!-- CATALOG VIEW -->
+    <section id="view-catalog" class="hidden space-y-6 sm:space-y-8">
+      <!-- Daily Rotating Spotlight Carousel (6 upcoming: 2 filmes, 2 séries, 2 animes · 3s auto-rotate) -->
+      <div id="dailyCarousel" class="relative rounded-3xl overflow-hidden border border-white/10 hero-mesh shadow-2xl min-h-[215px] sm:min-h-[235px]">
+        <img id="dcBgImg" alt="" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover object-top opacity-35 transition-opacity duration-500 pointer-events-none" />
+        <div class="absolute inset-0 bg-gradient-to-r from-[#07090e]/95 via-[#07090e]/80 to-[#07090e]/45 pointer-events-none"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#07090e]/90 via-transparent to-black/25 pointer-events-none"></div>
+
+        <div class="relative z-10 p-5 sm:p-7 flex flex-col justify-between gap-4 min-h-[215px] sm:min-h-[235px]">
+          <div id="dcContent" class="max-w-2xl space-y-2.5 transition-opacity duration-300">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                Destaques do dia
+              </span>
+              <span id="dcTypeBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/10 text-slate-100 border border-white/15"></span>
+              <span id="dcPlatformBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border"></span>
+              <span id="dcDateBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-200 border border-cyan-400/25"></span>
+            </div>
+            <h2 id="dcTitle" class="text-xl sm:text-2xl lg:text-[1.8rem] font-extrabold tracking-tight text-white leading-snug line-clamp-1"></h2>
+            <p id="dcSynopsis" class="text-xs sm:text-sm text-slate-300 leading-relaxed line-clamp-2 max-w-xl"></p>
+            <div class="flex flex-wrap items-center gap-2.5 pt-1">
+              <button id="dcDetailBtn" type="button" class="px-3.5 py-2 rounded-xl bg-white text-slate-950 hover:bg-slate-100 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-lg">
+                <i data-lucide="info" class="w-4 h-4"></i>
+                Ver detalhes
+              </button>
+              <button id="dcSaveBtn" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/15 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="bookmark" class="w-4 h-4"></i>
+                <span>Salvar na lista</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <div id="dcDots" class="flex items-center gap-1.5" aria-label="Selecionar destaque"></div>
+            <div class="flex items-center gap-1.5">
+              <span id="dcCounter" class="text-[11px] font-semibold text-slate-400 mr-1">1 / 6</span>
+              <button id="dcPrevBtn" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/15 transition" aria-label="Destaque anterior">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <button id="dcNextBtn" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/15 transition" aria-label="Próximo destaque">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -4530,7 +4576,156 @@
       setTimeout(loadPostersForVisibleCards, 60);
     };
 
-    // Init (clean previously duplicated TMDB/MyAnimeList anime & wrong cached trailers)
+    // --- Daily Rotating Spotlight Carousel (6 upcoming: 2 filmes, 2 séries, 2 animes · 3s auto-rotate) ---
+    let _dcItems = [];
+    let _dcIndex = 0;
+    let _dcTimer = null;
+    let _dcPaused = false;
+    let _dcDayKey = '';
+
+    function pickDailyPair(pool, daySeed) {
+      if (!pool.length) return [];
+      const sorted = [...pool].sort((a, b) => {
+        const aCov = (a.posterUrl || getTrailerId(a)) ? 0 : 1;
+        const bCov = (b.posterUrl || getTrailerId(b)) ? 0 : 1;
+        if (aCov !== bCov) return aCov - bCov;
+        if (a.date && b.date) return a.date.localeCompare(b.date);
+        if (a.date) return -1;
+        if (b.date) return 1;
+        return (a.title || '').localeCompare(b.title || '', 'pt-BR');
+      });
+      if (sorted.length <= 2) return sorted;
+      const start = (daySeed * 2) % sorted.length;
+      return [sorted[start], sorted[(start + 1) % sorted.length]];
+    }
+
+    function getDailyCatalogSpotlights() {
+      const todayIso = getTodayLocalIso();
+      const daySeed = Math.floor(new Date(todayIso + 'T00:00:00').getTime() / 86400000);
+      // Strictly exclude any title that has already premiered (diff < 0)
+      const upcoming = allReleases().filter(item => {
+        if (!item.date) return true;
+        const d = daysUntil(item.date);
+        return d !== null && d >= 0;
+      });
+      const filmes = pickDailyPair(upcoming.filter(i => i.type === 'filme'), daySeed);
+      const series = pickDailyPair(upcoming.filter(i => i.type === 'serie'), daySeed);
+      const animes = pickDailyPair(upcoming.filter(i => i.type === 'anime'), daySeed);
+      const mixed = [];
+      for (let i = 0; i < 2; i++) {
+        if (filmes[i]) mixed.push(filmes[i]);
+        if (series[i]) mixed.push(series[i]);
+        if (animes[i]) mixed.push(animes[i]);
+      }
+      return mixed;
+    }
+
+    function renderDailySlide(idx) {
+      const wrap = document.getElementById('dailyCarousel');
+      if (!wrap || !_dcItems.length) return;
+      _dcIndex = ((idx % _dcItems.length) + _dcItems.length) % _dcItems.length;
+      const item = _dcItems[_dcIndex];
+      const pStyle = PLATFORM_STYLES[item.platform] || PLATFORM_STYLES['Netflix'];
+      const tMeta = TYPE_META[item.type] || TYPE_META.serie;
+      const isSaved = state.savedIds.includes(item.id);
+
+      const bg = document.getElementById('dcBgImg');
+      const coverUrl = item.posterUrl || (getTrailerId(item) ? `https://i.ytimg.com/vi/${encodeURIComponent(getTrailerId(item))}/hqdefault.jpg` : '');
+      if (bg) {
+        if (coverUrl) {
+          bg.src = coverUrl;
+          bg.style.display = '';
+        } else {
+          bg.removeAttribute('src');
+          bg.style.display = 'none';
+        }
+      }
+
+      document.getElementById('dcTypeBadge').innerHTML = `<i data-lucide="${tMeta.icon}" class="w-3 h-3"></i>${tMeta.label}`;
+      const pBadge = document.getElementById('dcPlatformBadge');
+      pBadge.textContent = item.platform;
+      pBadge.className = `inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${pStyle.badge}`;
+
+      const diff = daysUntil(item.date);
+      let dateText = item.dateLabel || '2027 (Sem data)';
+      if (item.date) {
+        if (diff === 0) dateText = `Hoje! · ${formatDateBr(item.date)}`;
+        else if (diff === 1) dateText = `Amanhã · ${formatDateBr(item.date)}`;
+        else if (diff !== null && diff > 1 && diff <= 30) dateText = `Faltam ${diff}d · ${formatDateBr(item.date)}`;
+        else dateText = formatDateBr(item.date);
+      }
+      document.getElementById('dcDateBadge').textContent = dateText;
+      document.getElementById('dcTitle').textContent = item.title;
+      document.getElementById('dcSynopsis').textContent = item.synopsis || 'Sem sinopse cadastrada.';
+
+      document.getElementById('dcDetailBtn').onclick = () => openDetailModal(item.id);
+      const saveBtn = document.getElementById('dcSaveBtn');
+      saveBtn.innerHTML = `<i data-lucide="${isSaved ? 'bookmark-check' : 'bookmark'}" class="w-4 h-4"></i><span>${isSaved ? 'Salvo na lista' : 'Salvar na lista'}</span>`;
+      saveBtn.onclick = () => {
+        toggleSave(item.id);
+        renderDailySlide(_dcIndex);
+      };
+
+      document.getElementById('dcCounter').textContent = `${_dcIndex + 1} / ${_dcItems.length}`;
+      const dots = document.getElementById('dcDots');
+      dots.innerHTML = _dcItems.map((_, i) => `
+        <button type="button" data-dc-dot="${i}" class="h-1.5 rounded-full transition-all ${i === _dcIndex ? 'w-7 bg-indigo-400' : 'w-2 bg-white/25 hover:bg-white/50'}" aria-label="Ver destaque ${i + 1}"></button>
+      `).join('');
+      dots.querySelectorAll('[data-dc-dot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          renderDailySlide(parseInt(btn.dataset.dcDot, 10));
+          restartDailyTimer();
+        });
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function restartDailyTimer() {
+      if (_dcTimer) clearInterval(_dcTimer);
+      _dcTimer = setInterval(() => {
+        if (_dcPaused || state.view !== 'catalog' || _dcItems.length <= 1) return;
+        const todayNow = getTodayLocalIso();
+        if (todayNow !== _dcDayKey) {
+          initDailyCarousel();
+          return;
+        }
+        renderDailySlide(_dcIndex + 1);
+      }, 3000);
+    }
+
+    function initDailyCarousel() {
+      const wrap = document.getElementById('dailyCarousel');
+      if (!wrap) return;
+      _dcDayKey = getTodayLocalIso();
+      _dcItems = getDailyCatalogSpotlights();
+      if (_dcIndex >= _dcItems.length) _dcIndex = 0;
+      renderDailySlide(_dcIndex);
+
+      if (!wrap.dataset.bound) {
+        wrap.dataset.bound = '1';
+        wrap.addEventListener('mouseenter', () => { _dcPaused = true; });
+        wrap.addEventListener('mouseleave', () => { _dcPaused = false; });
+        document.getElementById('dcPrevBtn').addEventListener('click', () => {
+          renderDailySlide(_dcIndex - 1);
+          restartDailyTimer();
+        });
+        document.getElementById('dcNextBtn').addEventListener('click', () => {
+          renderDailySlide(_dcIndex + 1);
+          restartDailyTimer();
+        });
+      }
+      restartDailyTimer();
+    }
+
+    // Hook into renderCatalog & renderAll to keep daily carousel fresh
+    const _origRenderAllForDaily = renderAll;
+    renderAll = function() {
+      _origRenderAllForDaily();
+      if (state.view === 'catalog') initDailyCarousel();
+    };
+
+        // Init (clean previously duplicated TMDB/MyAnimeList anime & wrong cached trailers)
     if (!localStorage.getItem('streamradar_trailer_v2_cleaned')) {
       state.trailerCache = {};
       saveState();
