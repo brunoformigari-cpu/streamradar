@@ -7,6 +7,20 @@ function cleanSearchTitle(raw) {
     .trim();
 }
 
+async function fetchJson(url, extraHeaders = {}) {
+  const resp = await fetch(url, {
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'StreamRadar/1.0',
+      ...extraHeaders
+    }
+  });
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status} from ${new URL(url).hostname}`);
+  }
+  return resp.json();
+}
+
 async function fetchFromTMDB(query, type, tmdbKey) {
   if (!tmdbKey || !query) return null;
   const isBearer = tmdbKey.startsWith('eyJ') || tmdbKey.length > 60;
@@ -14,9 +28,7 @@ async function fetchFromTMDB(query, type, tmdbKey) {
   const keyParam = isBearer ? '' : `&api_key=${encodeURIComponent(tmdbKey)}`;
   const endpoint = type === 'filme' ? 'movie' : 'tv';
   const url = `https://api.themoviedb.org/3/search/${endpoint}?language=pt-BR&query=${encodeURIComponent(query)}&page=1${keyParam}`;
-  const resp = await fetch(url, { headers });
-  if (!resp.ok) return null;
-  const data = await resp.json();
+  const data = await fetchJson(url, headers);
   const hit = (data.results || []).find(r => r.backdrop_path || r.poster_path);
   if (!hit) return null;
   const imgUrl = hit.backdrop_path
@@ -33,9 +45,7 @@ async function fetchFromTMDB(query, type, tmdbKey) {
 async function fetchFromJikan(query) {
   if (!query) return null;
   const url = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=1`;
-  const resp = await fetch(url);
-  if (!resp.ok) return null;
-  const data = await resp.json();
+  const data = await fetchJson(url);
   const hit = (data.data || [])[0];
   if (!hit) return null;
   const imgUrl = hit.images?.jpg?.large_image_url || hit.images?.jpg?.image_url || '';
@@ -58,25 +68,38 @@ export default async function handler(req, res) {
   const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
   const cleaned = cleanSearchTitle(title);
   const cleanedOrig = cleanSearchTitle(originalTitle);
+  const errors = [];
 
-  try {
-    if (type === 'anime') {
+  if (type === 'anime') {
+    try {
       let result = await fetchFromJikan(cleaned);
       if (!result && cleanedOrig && cleanedOrig !== cleaned) {
         result = await fetchFromJikan(cleanedOrig);
       }
-      if (!result && tmdbKey) {
-        result = await fetchFromTMDB(cleaned, 'serie', tmdbKey);
-      }
-      return res.status(200).json(result || { posterUrl: '', source: 'none' });
+      if (result) return res.status(200).json(result);
+    } catch (e) {
+      errors.push('jikan: ' + (e?.message || String(e)));
     }
+    try {
+      let result = await fetchFromTMDB(cleaned, 'serie', tmdbKey);
+      if (!result && cleanedOrig && cleanedOrig !== cleaned) {
+        result = await fetchFromTMDB(cleanedOrig, 'serie', tmdbKey);
+      }
+      if (result) return res.status(200).json(result);
+    } catch (e) {
+      errors.push('tmdb: ' + (e?.message || String(e)));
+    }
+    return res.status(200).json({ posterUrl: '', source: errors.length ? 'error' : 'none', detail: errors.join(' | ') });
+  }
 
+  try {
     let result = await fetchFromTMDB(cleaned, type, tmdbKey);
     if (!result && cleanedOrig && cleanedOrig !== cleaned) {
       result = await fetchFromTMDB(cleanedOrig, type, tmdbKey);
     }
-    return res.status(200).json(result || { posterUrl: '', source: 'none' });
+    if (result) return res.status(200).json(result);
+    return res.status(200).json({ posterUrl: '', source: tmdbKey ? 'none' : 'missing_tmdb_key' });
   } catch (e) {
-    return res.status(200).json({ posterUrl: '', source: 'error' });
+    return res.status(200).json({ posterUrl: '', source: 'error', detail: e?.message || String(e) });
   }
 }
