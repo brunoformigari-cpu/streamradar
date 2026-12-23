@@ -137,7 +137,65 @@ export default async function handler(req, res) {
     } catch (e) {}
   }
 
-  // 2. MyAnimeList via public Jikan API v4 (skip any title already returned by TMDB)
+  // 2. AniList GraphQL API (free, no key — crisp covers & official YouTube trailer IDs, skips titles already in TMDB)
+  try {
+    const gql = `query {
+      Page(page: 1, perPage: 25) {
+        media(type: ANIME, seasonYear: 2027, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false) {
+          id
+          title { english romaji native }
+          startDate { year month day }
+          season
+          genres
+          format
+          bannerImage
+          coverImage { extraLarge large }
+          description(asHtml: false)
+          studios(isMain: true) { nodes { name } }
+          trailer { id site }
+          siteUrl
+        }
+      }
+    }`;
+    const aRes = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'StreamRadar/1.0' },
+      body: JSON.stringify({ query: gql })
+    });
+    if (aRes.ok) {
+      const aData = await aRes.json();
+      const list = aData?.data?.Page?.media || [];
+      list.forEach(a => {
+        const y = a.startDate?.year;
+        const m = a.startDate?.month;
+        const d = a.startDate?.day;
+        const dateStr = (y && m && d) ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
+        const cleanDesc = a.description
+          ? String(a.description).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 260)
+          : 'Sinopse disponível no AniList.';
+        const aItem = {
+          id: `anilist-${a.id}`,
+          title: a.title?.english || a.title?.romaji || 'Anime sem título',
+          originalTitle: a.title?.romaji || a.title?.native || '',
+          type: 'anime',
+          platform: 'Crunchyroll',
+          date: dateStr,
+          dateLabel: dateStr || (a.season ? `${a.season} ${y || '2027'}` : '2027 (Sem data)'),
+          tag: a.format === 'MOVIE' ? 'Filme Anime' : 'AniList',
+          genre: (a.genres || []).slice(0, 3).join(' · ') || 'Anime',
+          credits: a.studios?.nodes?.[0]?.name || 'AniList',
+          synopsis: cleanDesc + (a.description && a.description.length > 260 ? '…' : ''),
+          note: 'Sincronizado automaticamente via servidor (AniList GraphQL API).',
+          posterUrl: a.bannerImage || a.coverImage?.extraLarge || a.coverImage?.large || '',
+          trailerId: (a.trailer?.site === 'youtube' && a.trailer?.id) ? a.trailer.id : '',
+          sourceUrl: a.siteUrl || `https://anilist.co/anime/${a.id}`
+        };
+        registerItem(aItem, false);
+      });
+    }
+  } catch (e) {}
+
+  // 3. MyAnimeList via public Jikan API v4 (skip any title already returned by TMDB or AniList)
   try {
     const jRes = await fetch('https://api.jikan.moe/v4/seasons/upcoming?limit=25', {
       headers: { 'Accept': 'application/json', 'User-Agent': 'StreamRadar/1.0' }
