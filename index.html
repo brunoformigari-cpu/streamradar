@@ -3892,6 +3892,27 @@
       document.getElementById('modalCredits').textContent = item.credits || '—';
       document.getElementById('modalNote').textContent = item.note || 'Datas sujeitas a confirmação pelos estúdios.';
 
+      // Optional IMDb rating & runtime via OMDb (/api/ratings)
+      if (isHosted && (item.type === 'filme' || item.type === 'serie')) {
+        const currentModalId = item.id;
+        fetch(`/api/ratings?title=${encodeURIComponent(item.title)}&type=${encodeURIComponent(item.type)}`)
+          .then(r => r.ok ? r.json() : null)
+          .then(omdb => {
+            if (!omdb || !omdb.available || state.activeModalId !== currentModalId) return;
+            const badgesEl = document.getElementById('modalBadges');
+            if (!badgesEl) return;
+            if (omdb.imdbRating) {
+              badgesEl.insertAdjacentHTML('beforeend', `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-yellow-500/15 text-yellow-300 border border-yellow-400/30">IMDb ${escapeHtml(omdb.imdbRating)}/10</span>`);
+            }
+            if (omdb.runtime) {
+              badgesEl.insertAdjacentHTML('beforeend', `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.06] text-slate-300">${escapeHtml(omdb.runtime)}</span>`);
+            }
+            if (omdb.rated) {
+              badgesEl.insertAdjacentHTML('beforeend', `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.06] text-slate-300">${escapeHtml(omdb.rated)}</span>`);
+            }
+          }).catch(() => {});
+      }
+
       const srcLink = document.getElementById('modalSourceLink');
       if (item.sourceUrl) {
         srcLink.href = item.sourceUrl;
@@ -4600,6 +4621,9 @@
                 } else {
                   const sIdx = state.syncedReleases.findIndex(s => s.id === item.id);
                   if (sIdx >= 0) state.syncedReleases[sIdx].posterUrl = data.posterUrl;
+                }
+                if (data.trailerId && !item.trailerId && !state.trailerCache[item.id]) {
+                  state.trailerCache[item.id] = data.trailerId;
                 }
                 applyCardCoverInDom(item.id, data.posterUrl, item.title);
                 schedulePosterSave();
