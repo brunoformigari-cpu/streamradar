@@ -135,8 +135,15 @@ function tmdbAuth(tmdbKey) {
   };
 }
 
-function pickBestTmdbVideo(videos, seasonNum) {
-  const yt = (videos || []).filter(v => v.site === 'YouTube' && v.key && (v.type === 'Trailer' || v.type === 'Teaser'));
+function pickBestTmdbVideo(videos, seasonNum, itemType) {
+  const isTv = itemType === 'serie' || itemType === 'anime';
+  const yt = (videos || []).filter(v => {
+    if (v.site !== 'YouTube' || !v.key || (v.type !== 'Trailer' && v.type !== 'Teaser')) return false;
+    const nm = String(v.name || '');
+    // Reject obvious movie trailers when item is a series/anime
+    if (isTv && /\b(?:movie|film|theatrical|cinema)\s+(?:official\s+)?(?:trailer|teaser)\b/i.test(nm)) return false;
+    return true;
+  });
   if (!yt.length) return null;
   const filtered = yt.filter(v => seasonOkForVideo(v.name || '', seasonNum));
   const pool = filtered.length ? filtered : (seasonNum && parseInt(seasonNum, 10) >= 2 ? [] : yt);
@@ -148,21 +155,74 @@ function pickBestTmdbVideo(videos, seasonNum) {
   return pool[0];
 }
 
+
+// 0. OMDb / IMDb lookup FIRST (matches exact canonical title, type=movie|series, year & imdbID)
+async function fetchImdbFromOMDb(candidates, itemType, omdbKey) {
+  if (!omdbKey) return null;
+  const omdbType = itemType === 'filme' ? 'movie' : ((itemType === 'serie' || itemType === 'anime') ? 'series' : '');
+  for (const q of candidates.slice(0, 2)) {
+    try {
+      const typeParam = omdbType ? `&type=${omdbType}` : '';
+      const url = `https://www.omdbapi.com/?apikey=${encodeURIComponent(omdbKey)}&t=${encodeURIComponent(q)}${typeParam}`;
+      const resp = await fetch(url);
+      if (!resp.ok) continue;
+      const d = await resp.json();
+      if (d && d.Response === 'True' && d.imdbID) {
+        // Prevent old movies (e.g. 2016 Assassin's Creed) or mismatched types from leaking through
+        if (omdbType && String(d.Type || '').toLowerCase() !== omdbType) continue;
+        return {
+          imdbID: d.imdbID,
+          title: d.Title || q,
+          year: d.Year || '',
+          type: d.Type || ''
+        };
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
 // 1. ZERO-QUOTA: TMDB /videos endpoint (official YouTube trailer keys, pt-BR then en-US)
-async function fetchTrailerFromTMDB(candidates, seasonNum, tmdbKey, rawTitleNorm) {
+async function fetchTrailerFromTMDB(candidates, seasonNum, tmdbKey, rawTitleNorm, itemType, imdbInfo = null) {
   if (!tmdbKey) return null;
   const { headers, keyParam, firstKeyParam } = tmdbAuth(tmdbKey);
   let target = PINNED_TMDB[rawTitleNorm] || null;
+  const preferredMedia = itemType === 'filme' ? 'movie' : ((itemType === 'serie' || itemType === 'anime') ? 'tv' : '');
+
+  // If OMDb/IMDb found an exact imdbID first, resolve via TMDB /find/{imdb_id}
+  if (!target && imdbInfo && imdbInfo.imdbID) {
+    try {
+      const fUrl = `https://api.themoviedb.org/3/find/${encodeURIComponent(imdbInfo.imdbID)}${firstKeyParam}${firstKeyParam ? '&' : '?'}external_source=imdb_id&language=pt-BR`;
+      const fResp = await fetch(fUrl, { headers });
+      if (fResp.ok) {
+        const fData = await fResp.json();
+        const tvHit = (fData.tv_results || [])[0];
+        const mvHit = (fData.movie_results || [])[0];
+        if (preferredMedia === 'tv' && tvHit && tvHit.id) {
+          target = { endpoint: 'tv', id: tvHit.id };
+        } else if (preferredMedia === 'movie' && mvHit && mvHit.id) {
+          target = { endpoint: 'movie', id: mvHit.id };
+        } else if (!preferredMedia) {
+          if (tvHit && tvHit.id) target = { endpoint: 'tv', id: tvHit.id };
+          else if (mvHit && mvHit.id) target = { endpoint: 'movie', id: mvHit.id };
+        }
+      }
+    } catch (e) {}
+  }
 
   if (!target) {
     for (const q of candidates.slice(0, 2)) {
-      const sUrl = `https://api.themoviedb.org/3/search/multi?language=pt-BR&query=${encodeURIComponent(q)}&page=1${keyParam}`;
+      const endpoint = preferredMedia || 'multi';
+      const sUrl = `https://api.themoviedb.org/3/search/${endpoint}?language=pt-BR&query=${encodeURIComponent(q)}&page=1${keyParam}`;
       const sResp = await fetch(sUrl, { headers });
       if (!sResp.ok) continue;
       const sData = await sResp.json();
-      const hit = (sData.results || []).find(r => (r.media_type === 'movie' || r.media_type === 'tv') && r.id);
+      const hit = (sData.results || []).find(r => {
+        const mt = preferredMedia || r.media_type;
+        return (mt === 'movie' || mt === 'tv') && r.id;
+      });
       if (hit) {
-        target = { endpoint: hit.media_type, id: hit.id };
+        target = { endpoint: preferredMedia || hit.media_type, id: hit.id };
         break;
       }
     }
@@ -175,7 +235,7 @@ async function fetchTrailerFromTMDB(candidates, seasonNum, tmdbKey, rawTitleNorm
     const vResp = await fetch(vUrl, { headers });
     if (!vResp.ok) continue;
     const vData = await vResp.json();
-    const best = pickBestTmdbVideo(vData.results || [], seasonNum);
+    const best = pickBestTmdbVideo(vData.results || [], seasonNum, itemType);
     if (best) {
       return { videoId: best.key, title: best.name || '', channelTitle: 'TMDB Official', status: 'found', source: 'tmdb' };
     }
@@ -208,7 +268,7 @@ async function fetchTrailerFromAniList(candidates, seasonNum) {
   return { videoId: m.trailer.id, title: m.title?.english || m.title?.romaji || '', channelTitle: 'AniList Official', status: 'found', source: 'anilist' };
 }
 
-function scoreYtCandidate(item, targetCandidates, seasonNum) {
+function scoreYtCandidate(item, targetCandidates, seasonNum, itemType) {
   const vidTitleRaw = item?.snippet?.title || '';
   const channelRaw = item?.snippet?.channelTitle || '';
   const vidTitle = norm(vidTitleRaw);
@@ -219,6 +279,8 @@ function scoreYtCandidate(item, targetCandidates, seasonNum) {
   if (!TRAILER_INTENT_RE.test(vidTitleRaw)) return -1;
   if (!titleMatches(vidTitle, targetCandidates)) return -1;
   if (!seasonOkForVideo(vidTitleRaw, seasonNum)) return -1;
+  if ((itemType === 'serie' || itemType === 'anime') && /\b(?:movie|film|theatrical|nos\s+cinemas|only\s+in\s+theaters)\b/i.test(vidTitleRaw)) return -1;
+  if (itemType === 'filme' && /\b(?:season\s*\d+|temporada\s*\d+|series\s+trailer|official\s+series)\b/i.test(vidTitleRaw)) return -1;
 
   let score = 0;
   if (OFFICIAL_CHANNEL_RE.test(channelRaw)) score += 50;
@@ -241,13 +303,26 @@ function scoreYtCandidate(item, targetCandidates, seasonNum) {
 export default async function handler(req, res) {
   const rawQ = String(req.query.q || '').trim();
   const rawTitle = String(req.query.title || rawQ.replace(/trailer.*$/i, '')).trim();
+  const rawTag = String(req.query.tag || '').trim();
+  const itemType = String(req.query.type || '').trim().toLowerCase();
   const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
   const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
+  const omdbKey = (process.env.OMDB_API_KEY || '').trim();
+  const rawId = String(req.query.id || '').trim();
 
   if (!rawQ && !rawTitle) return res.status(400).json({ error: 'Missing query parameter q' });
+  const PENDING_IDS = new Set(['frieren-s3', 'tensura-s4-p3', 'adultos-grown-ups-t1', 'overcompensating-t2', 'joseph-of-egypt-t1', 'assassins-creed-t1']);
+  if (PENDING_IDS.has(String(req.query.id || '').trim())) {
+    res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=43200');
+    return res.status(200).json({ videoId: null, status: 'pending' });
+  }
 
   const cleanPt = cleanTargetTitle(rawTitle);
-  const seasonNum = extractSeasonNumber(rawTitle);
+  const idSeasonMatch = rawId.match(/-(?:t|s)(\d+)(?:-|$)/i);
+  const seasonNum = String(req.query.season || '').replace(/\D/g, '')
+    || extractSeasonNumber(rawTitle)
+    || extractSeasonNumber(rawTag)
+    || (idSeasonMatch ? idSeasonMatch[1] : '');
   const parenAlts = extractParenAlt(rawTitle);
   const aliasEn = TITLE_ALIASES[norm(cleanPt)] || '';
 
@@ -258,23 +333,34 @@ export default async function handler(req, res) {
     ...(cleanPt.includes(':') ? cleanPt.split(':').map(s => s.trim()).filter(s => s.length >= 4) : [])
   ].filter(Boolean))];
 
-  // 1. Try TMDB /videos FIRST (zero YouTube API quota!)
+  // 1. Query IMDb / OMDb FIRST to lock exact canonical title, type (movie vs series) & imdbID
+  let imdbInfo = null;
+  if (omdbKey) {
+    try {
+      imdbInfo = await fetchImdbFromOMDb(matchCandidates, itemType, omdbKey);
+    } catch (e) {}
+  }
+
+  // 2. Try TMDB /find/{imdbID} -> /videos (or typed TMDB search fallback; zero YouTube API quota!)
   try {
-    const tmdbHit = await fetchTrailerFromTMDB(matchCandidates, seasonNum, tmdbKey, norm(cleanPt));
+    const tmdbHit = await fetchTrailerFromTMDB(matchCandidates, seasonNum, tmdbKey, norm(cleanPt), itemType, imdbInfo);
     if (tmdbHit) {
+      if (imdbInfo && imdbInfo.imdbID) tmdbHit.source = 'imdb-omdb+tmdb';
       res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
       return res.status(200).json(tmdbHit);
     }
   } catch (e) {}
 
-  // 2. Try AniList GraphQL trailer SECOND (zero YouTube API quota!)
-  try {
-    const aniHit = await fetchTrailerFromAniList(matchCandidates, seasonNum);
-    if (aniHit) {
-      res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
-      return res.status(200).json(aniHit);
-    }
-  } catch (e) {}
+  // 2. Try AniList GraphQL trailer SECOND (zero YouTube API quota! Only for anime/unspecified)
+  if (!itemType || itemType === 'anime') {
+    try {
+      const aniHit = await fetchTrailerFromAniList(matchCandidates, seasonNum);
+      if (aniHit) {
+        res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+        return res.status(200).json(aniHit);
+      }
+    } catch (e) {}
+  }
 
   // 3. Fallback to YouTube Data API v3 (single query to conserve quota)
   if (!apiKey) {
@@ -299,7 +385,7 @@ export default async function handler(req, res) {
     let best = null;
     let bestScore = -1;
     for (const item of (data.items || [])) {
-      const s = scoreYtCandidate(item, matchCandidates, seasonNum);
+      const s = scoreYtCandidate(item, matchCandidates, seasonNum, itemType);
       if (s > bestScore) {
         bestScore = s;
         best = item;
