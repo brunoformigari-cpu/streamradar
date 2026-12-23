@@ -9,6 +9,7 @@ const BLOCKED_DUP_TITLES = [
 
 // Cross-language alias groups (PT-BR <-> EN <-> Romaji / Japanese)
 const CANON_ALIAS_GROUPS = [
+  ['the worlds finest assassin', 'the worlds finest assassin gets reincarnated in another world as an aristocrat', 'sekai saikou no ansatsusha isekai kizoku ni tensei suru', '世界最高の暗殺者 異世界貴族に転生する'],
   ['diarios de uma apotecaria', 'the apothecary diaries', 'kusuriya no hitorigoto', '薬屋のひとりごと'],
   ['frieren e a jornada para o alem', 'frieren beyond journeys end', 'sousou no frieren', '葬送のフリーレン'],
   ['that time i got reincarnated as a slime', 'tensura', 'tensei shitara slime datta ken', '転生したらスライムだった件'],
