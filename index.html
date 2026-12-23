@@ -295,7 +295,7 @@
               <i data-lucide="newspaper" class="w-6 h-6 text-indigo-400"></i>
               Notícias
             </h1>
-            <p id="newsMetaLabel" class="text-xs sm:text-sm text-slate-400">Atualizado automaticamente · IGN Brasil, Jovem Nerd, Omelete, AdoroCinema, Crunchyroll e portais de anime</p>
+            <p id="newsMetaLabel" class="text-xs sm:text-sm text-slate-400">Atualizado automaticamente · Só filmes, séries e animes (IGN Brasil, Jovem Nerd, Legião dos Heróis e IntoxiAnime)</p>
           </div>
           <div class="relative w-full md:w-64">
             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
@@ -3053,7 +3053,7 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           return {
-            savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : ['hp-pedra-filosofal'],
+            savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : [],
             remindedIds: Array.isArray(parsed.remindedIds) ? parsed.remindedIds : [],
             customReleases: Array.isArray(parsed.customReleases) ? parsed.customReleases : [],
             ytApiKey: typeof parsed.ytApiKey === 'string' ? parsed.ytApiKey : '',
@@ -3067,7 +3067,7 @@
         }
       } catch (e) {}
       return {
-        savedIds: ['hp-pedra-filosofal'],
+        savedIds: [],
         remindedIds: [],
         customReleases: [],
         ytApiKey: '',
@@ -4905,7 +4905,12 @@
       if (state.view === 'news') ensureNewsLoaded();
     };
 
-        // Init (clean previously duplicated TMDB/MyAnimeList anime & wrong cached trailers)
+        // Init (clean old default Harry Potter bookmark, duplicated anime & wrong cached trailers)
+    if (!localStorage.getItem('streamradar_hp_default_cleared')) {
+      state.savedIds = (state.savedIds || []).filter(id => id !== 'hp-pedra-filosofal');
+      saveState();
+      localStorage.setItem('streamradar_hp_default_cleared', '1');
+    }
     if (!localStorage.getItem('streamradar_trailer_v2_cleaned')) {
       state.trailerCache = {};
       saveState();
