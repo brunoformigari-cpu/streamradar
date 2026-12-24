@@ -261,6 +261,7 @@
               <option value="date-desc">Mais distantes</option>
               <option value="tba-first">Sem data primeiro</option>
               <option value="title">A–Z</option>
+              <option value="my-rating">Minha nota</option>
             </select>
           </div>
         </div>
@@ -459,6 +460,40 @@
             Ver fonte confirmada
             <i data-lucide="external-link" class="w-3 h-3"></i>
           </a>
+        </div>
+      </div>
+
+      <!-- Date Change History (Item 6) -->
+      <div id="modalDateHistoryBox" class="hidden rounded-2xl bg-amber-500/[0.07] border border-amber-400/20 p-3.5 space-y-2">
+        <h3 class="text-xs font-semibold text-amber-200 uppercase tracking-wider flex items-center gap-1.5">
+          <i data-lucide="history" class="w-3.5 h-3.5 text-amber-300"></i>
+          Histórico de mudança de data
+        </h3>
+        <div id="modalDateHistoryList" class="space-y-1.5 text-xs text-slate-200"></div>
+      </div>
+
+      <!-- Personal Rating Section (Item 9 - somente avaliação pessoal) -->
+      <div id="modalUserRatingSection" class="rounded-2xl bg-black/30 border border-white/10 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="star" class="w-4 h-4 text-amber-400"></i>
+            Sua avaliação
+          </h3>
+          <div class="flex items-center gap-2">
+            <span id="modalUserRatingLabel" class="text-[11px] font-medium text-slate-400">Sem nota</span>
+            <button type="button" id="modalUserRatingClearBtn" class="hidden text-[11px] text-rose-300 hover:text-rose-200 underline underline-offset-2 transition">Limpar</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5" id="modalStarPicker" role="group" aria-label="Avaliar de 1 a 5 estrelas">
+          <button type="button" data-star="1" class="star-pick-btn p-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-500/20 border border-white/10 text-slate-500 transition" aria-label="1 estrela"><i data-lucide="star" class="w-5 h-5"></i></button>
+          <button type="button" data-star="2" class="star-pick-btn p-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-500/20 border border-white/10 text-slate-500 transition" aria-label="2 estrelas"><i data-lucide="star" class="w-5 h-5"></i></button>
+          <button type="button" data-star="3" class="star-pick-btn p-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-500/20 border border-white/10 text-slate-500 transition" aria-label="3 estrelas"><i data-lucide="star" class="w-5 h-5"></i></button>
+          <button type="button" data-star="4" class="star-pick-btn p-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-500/20 border border-white/10 text-slate-500 transition" aria-label="4 estrelas"><i data-lucide="star" class="w-5 h-5"></i></button>
+          <button type="button" data-star="5" class="star-pick-btn p-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-500/20 border border-white/10 text-slate-500 transition" aria-label="5 estrelas"><i data-lucide="star" class="w-5 h-5"></i></button>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="modalUserRatingNote" type="text" maxlength="140" placeholder="Comentário curto (opcional, ex.: Ótimo primeiro episódio...)" class="flex-1 px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-400/60 transition" />
+          <button type="button" id="modalUserRatingSaveNoteBtn" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-xs font-semibold transition whitespace-nowrap">Salvar nota</button>
         </div>
       </div>
 
@@ -848,6 +883,7 @@
     {
       "id": "o-dia-t1",
       "title": "O Dia",
+      "originalTitle": "The Day",
       "type": "serie",
       "platform": "Paramount+",
       "date": "2026-12-31",
@@ -3534,7 +3570,10 @@
             trailerCache: (parsed.trailerCache && typeof parsed.trailerCache === 'object') ? parsed.trailerCache : {},
             syncedReleases: Array.isArray(parsed.syncedReleases) ? parsed.syncedReleases : [],
             syncedOverrides: (parsed.syncedOverrides && typeof parsed.syncedOverrides === 'object') ? parsed.syncedOverrides : {},
-            lastSyncAt: typeof parsed.lastSyncAt === 'string' ? parsed.lastSyncAt : ''
+            lastSyncAt: typeof parsed.lastSyncAt === 'string' ? parsed.lastSyncAt : '',
+            userRatings: (parsed.userRatings && typeof parsed.userRatings === 'object') ? parsed.userRatings : {},
+            dateHistory: (parsed.dateHistory && typeof parsed.dateHistory === 'object') ? parsed.dateHistory : {},
+            lastKnownDates: (parsed.lastKnownDates && typeof parsed.lastKnownDates === 'object') ? parsed.lastKnownDates : {}
           };
         }
       } catch (e) {}
@@ -3548,7 +3587,10 @@
         trailerCache: {},
         syncedReleases: [],
         syncedOverrides: {},
-        lastSyncAt: ''
+        lastSyncAt: '',
+        userRatings: {},
+        dateHistory: {},
+        lastKnownDates: {}
       };
     }
     function saveState() {
@@ -3563,7 +3605,10 @@
           trailerCache: state.trailerCache,
           syncedReleases: state.syncedReleases,
           syncedOverrides: state.syncedOverrides,
-          lastSyncAt: state.lastSyncAt
+          lastSyncAt: state.lastSyncAt,
+          userRatings: state.userRatings,
+          dateHistory: state.dateHistory,
+          lastKnownDates: state.lastKnownDates
         }));
       } catch (e) {}
     }
@@ -3592,6 +3637,9 @@
       syncedReleases: loaded.syncedReleases,
       syncedOverrides: loaded.syncedOverrides,
       lastSyncAt: loaded.lastSyncAt,
+      userRatings: loaded.userRatings,
+      dateHistory: loaded.dateHistory,
+      lastKnownDates: loaded.lastKnownDates,
       activeModalId: null
     };
 
@@ -3728,6 +3776,109 @@
       });
     }
 
+    const RATING_LABELS = {
+      1: 'Não gostei',
+      2: 'Regular',
+      3: 'Bom',
+      4: 'Muito bom',
+      5: 'Obra-prima'
+    };
+
+    function getUserRating(id) {
+      const r = state.userRatings && state.userRatings[id];
+      return r && typeof r === 'object' ? r : null;
+    }
+
+    function setUserRating(id, stars, note) {
+      if (!id) return;
+      state.userRatings = state.userRatings || {};
+      const cleanStars = Number(stars) >= 1 && Number(stars) <= 5 ? Math.round(Number(stars)) : 0;
+      const cleanNote = String(note || '').trim().slice(0, 140);
+      if (!cleanStars && !cleanNote) {
+        delete state.userRatings[id];
+      } else {
+        state.userRatings[id] = {
+          stars: cleanStars,
+          note: cleanNote,
+          updatedAt: new Date().toISOString()
+        };
+      }
+      saveState();
+    }
+
+    function recordDateChange(id, oldDate, newDate) {
+      if (!id || !newDate) return false;
+      const from = String(oldDate || '').trim();
+      const to = String(newDate || '').trim();
+      if (from === to) return false;
+      let kind = 'nova_data';
+      if (from) {
+        kind = to > from ? 'adiado' : 'antecipado';
+      }
+      state.dateHistory = state.dateHistory || {};
+      const list = Array.isArray(state.dateHistory[id]) ? state.dateHistory[id] : [];
+      const last = list[list.length - 1];
+      if (last && last.from === from && last.to === to) return false;
+      list.push({ from, to, at: new Date().toISOString(), kind });
+      state.dateHistory[id] = list.slice(-5);
+      return true;
+    }
+
+    function getRecentDateChange(id) {
+      const list = state.dateHistory && state.dateHistory[id];
+      if (!Array.isArray(list) || !list.length) return null;
+      const last = list[list.length - 1];
+      if (!last || !last.at) return null;
+      const ageDays = (Date.now() - new Date(last.at).getTime()) / (1000 * 60 * 60 * 24);
+      if (ageDays > 14) return null;
+      return last;
+    }
+
+    function syncKnownDatesSnapshot() {
+      state.lastKnownDates = state.lastKnownDates || {};
+      const isFirstRun = Object.keys(state.lastKnownDates).length === 0;
+      let changed = false;
+      for (const item of allReleases()) {
+        if (!item || !item.id) continue;
+        const curr = String(item.date || '').trim();
+        if (!isFirstRun && Object.prototype.hasOwnProperty.call(state.lastKnownDates, item.id)) {
+          const prev = String(state.lastKnownDates[item.id] || '').trim();
+          if (curr && prev !== curr) {
+            if (recordDateChange(item.id, prev, curr)) changed = true;
+          }
+        }
+        if (state.lastKnownDates[item.id] !== curr) {
+          state.lastKnownDates[item.id] = curr;
+          changed = true;
+        }
+      }
+      if (changed) saveState();
+    }
+
+    function renderModalStarPicker(id) {
+      const r = getUserRating(id);
+      const stars = r && r.stars ? r.stars : 0;
+      const note = r && r.note ? r.note : '';
+      const labelEl = document.getElementById('modalUserRatingLabel');
+      const clearBtn = document.getElementById('modalUserRatingClearBtn');
+      const noteEl = document.getElementById('modalUserRatingNote');
+      if (labelEl) {
+        labelEl.textContent = stars ? `${stars}/5 · ${RATING_LABELS[stars] || ''}` : 'Sem nota';
+        labelEl.className = stars ? 'text-[11px] font-semibold text-amber-300' : 'text-[11px] font-medium text-slate-400';
+      }
+      if (clearBtn) clearBtn.classList.toggle('hidden', !(stars || note));
+      if (noteEl) noteEl.value = note;
+      document.querySelectorAll('#modalStarPicker .star-pick-btn').forEach(btn => {
+        const val = Number(btn.dataset.star || 0);
+        const active = val <= stars;
+        btn.className = `star-pick-btn p-1.5 rounded-lg border transition ${
+          active
+            ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+            : 'bg-white/[0.04] hover:bg-amber-500/15 border-white/10 text-slate-500 hover:text-amber-200'
+        }`;
+      });
+    }
+
     function getFilteredReleases() {
       const q = state.search.trim().toLowerCase();
       let items = allReleases().filter(item => {
@@ -3743,6 +3894,12 @@
 
       items.sort((a, b) => {
         if (state.sortBy === 'title') return a.title.localeCompare(b.title, 'pt-BR');
+        if (state.sortBy === 'my-rating') {
+          const ra = (getUserRating(a.id) || {}).stars || 0;
+          const rb = (getUserRating(b.id) || {}).stars || 0;
+          if (rb !== ra) return rb - ra;
+          return (a.date || '9999-99-99').localeCompare(b.date || '9999-99-99') || a.title.localeCompare(b.title, 'pt-BR');
+        }
         if (state.sortBy === 'tba-first') {
           if (!a.date && b.date) return -1;
           if (a.date && !b.date) return 1;
@@ -3810,6 +3967,18 @@
               ${datePill}
               ${item.tag ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/[0.05] text-slate-300 border border-white/[0.07]">${escapeHtml(item.tag)}</span>` : ''}
               ${isReminded ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-400/25">Agenda</span>` : ''}
+              ${(() => {
+                const dc = getRecentDateChange(item.id);
+                if (!dc) return '';
+                if (dc.kind === 'adiado') return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-400/30">Adiado</span>`;
+                if (dc.kind === 'antecipado') return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">Antecipado</span>`;
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">Nova data</span>`;
+              })()}
+              ${(() => {
+                const ur = getUserRating(item.id);
+                if (!ur || !ur.stars) return '';
+                return `<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30">★ ${ur.stars}/5</span>`;
+              })()}
             </div>
             <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed flex-1">${escapeHtml(item.synopsis || 'Sem sinopse cadastrada.')}</p>
             <div class="pt-2 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-slate-400">
@@ -4417,6 +4586,33 @@
         noDateMsg.classList.remove('hidden');
       }
 
+      const histBox = document.getElementById('modalDateHistoryBox');
+      const histList = document.getElementById('modalDateHistoryList');
+      const hist = (state.dateHistory && Array.isArray(state.dateHistory[id])) ? state.dateHistory[id] : [];
+      if (histBox && histList) {
+        if (hist.length > 0) {
+          histList.innerHTML = [...hist].reverse().map(h => {
+            const label = h.kind === 'adiado'
+              ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-300">Adiado</span>'
+              : (h.kind === 'antecipado'
+                ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">Antecipado</span>'
+                : '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300">Nova data</span>');
+            const fromTxt = h.from ? formatDateBr(h.from) : 'Sem data';
+            const toTxt = h.to ? formatDateBr(h.to) : 'Sem data';
+            const whenTxt = h.at ? formatDateBr(String(h.at).slice(0, 10)) : '';
+            return `<div class="flex flex-wrap items-center justify-between gap-2 bg-black/25 rounded-xl px-2.5 py-1.5 border border-white/[0.06]">
+              <div class="flex flex-wrap items-center gap-1.5">${label}<span>Antes: <span class="text-slate-400">${escapeHtml(fromTxt)}</span> → Agora: <span class="text-white font-semibold">${escapeHtml(toTxt)}</span></span></div>
+              ${whenTxt ? `<span class="text-[10px] text-slate-400">em ${escapeHtml(whenTxt)}</span>` : ''}
+            </div>`;
+          }).join('');
+          histBox.classList.remove('hidden');
+        } else {
+          histBox.classList.add('hidden');
+          histList.innerHTML = '';
+        }
+      }
+      renderModalStarPicker(id);
+
       updateModalSaveBtn(id);
       document.getElementById('detailModal').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
@@ -4850,7 +5046,7 @@
         const prev = state.syncedOverrides[baseMatch.id] || {};
         const patch = { ...prev };
         let changed = false;
-        if (!baseMatch.date && candidate.date && !prev.date) { patch.date = candidate.date; patch.dateLabel = formatDateBr(candidate.date); changed = true; }
+        if (!baseMatch.date && candidate.date && !prev.date) { recordDateChange(baseMatch.id, '', candidate.date); patch.date = candidate.date; patch.dateLabel = formatDateBr(candidate.date); changed = true; }
         if (candidate.title && candidate.originalTitle && candidate.title !== candidate.originalTitle && normalizeTitle(baseMatch.title) === normalizeTitle(candidate.originalTitle)) { patch.title = candidate.title; changed = true; }
         if (candidate.posterUrl && !prev.posterUrl) { patch.posterUrl = candidate.posterUrl; changed = true; }
         if (candidate.synopsis && (!baseMatch.synopsis || baseMatch.synopsis.length < 25) && !prev.synopsis) { patch.synopsis = candidate.synopsis; changed = true; }
@@ -4870,7 +5066,8 @@
         // If already found in a higher-priority API (TMDB > AniList > MAL), skip adding/overwriting
         if (candRank > exRank) return 'skipped';
         let changed = false;
-        if (!ex.date && candidate.date) { ex.date = candidate.date; ex.dateLabel = formatDateBr(candidate.date); changed = true; }
+        if (!ex.date && candidate.date) { recordDateChange(ex.id, '', candidate.date); ex.date = candidate.date; ex.dateLabel = formatDateBr(candidate.date); changed = true; }
+        else if (ex.date && candidate.date && ex.date !== candidate.date) { recordDateChange(ex.id, ex.date, candidate.date); ex.date = candidate.date; ex.dateLabel = formatDateBr(candidate.date); changed = true; }
         if (candidate.posterUrl && !ex.posterUrl) { ex.posterUrl = candidate.posterUrl; changed = true; }
         if (candidate.synopsis && !ex.synopsis) { ex.synopsis = candidate.synopsis; changed = true; }
         return changed ? 'updated' : 'skipped';
@@ -5593,41 +5790,43 @@
       saveState();
       localStorage.setItem('streamradar_hp_default_cleared', '1');
     }
+    if (!localStorage.getItem('streamradar_poster_fix_v2')) {
+      Object.keys(state.syncedOverrides || {}).forEach(k => {
+        if (state.syncedOverrides[k] && state.syncedOverrides[k].posterUrl) {
+          delete state.syncedOverrides[k].posterUrl;
+        }
+      });
+      localStorage.setItem('streamradar_poster_fix_v2', '1');
+      saveState();
+    }
+    if (!localStorage.getItem('streamradar_poster_odia_fix_v1')) {
+      if (state.syncedOverrides && state.syncedOverrides['o-dia-t1'] && state.syncedOverrides['o-dia-t1'].posterUrl) {
+        delete state.syncedOverrides['o-dia-t1'].posterUrl;
+      }
+      localStorage.setItem('streamradar_poster_odia_fix_v1', '1');
+      saveState();
+    }
+    if (!localStorage.getItem('streamradar_title_pt_v1')) {
+      (state.syncedReleases || []).forEach(it => {
+        const loc = formatOfficialPtTitle(it.title, it.originalTitle || '');
+        it.title = loc.title;
+        if (loc.originalTitle && !it.originalTitle) it.originalTitle = loc.originalTitle;
+      });
+      dedupeSyncedReleases();
+      localStorage.setItem('streamradar_title_pt_v1', '1');
+      saveState();
+    }
+    if (!localStorage.getItem('streamradar_dedup_v4')) {
+      dedupeSyncedReleases();
+      localStorage.setItem('streamradar_dedup_v4', '1');
+    }
+    if (!localStorage.getItem('streamradar_trailer_season_fix_v3')) {
+      state.trailerCache = {};
+      localStorage.setItem('streamradar_trailer_season_fix_v3', '1');
+      saveState();
+    }
     if (!localStorage.getItem('streamradar_manual_trailers_v5')) {
       state.trailerCache = state.trailerCache || {};
-      if (!localStorage.getItem('streamradar_poster_fix_v2')) {
-        Object.keys(state.syncedOverrides || {}).forEach(k => {
-          if (state.syncedOverrides[k] && state.syncedOverrides[k].posterUrl) {
-            delete state.syncedOverrides[k].posterUrl;
-          }
-        });
-        localStorage.setItem('streamradar_poster_fix_v2', '1');
-        saveState();
-      }
-      if (!localStorage.getItem('streamradar_title_pt_v1')) {
-        (state.syncedReleases || []).forEach(it => {
-          const loc = formatOfficialPtTitle(it.title, it.originalTitle || '');
-          it.title = loc.title;
-          if (loc.originalTitle && !it.originalTitle) it.originalTitle = loc.originalTitle;
-        });
-        dedupeSyncedReleases();
-        localStorage.setItem('streamradar_title_pt_v1', '1');
-        saveState();
-      }
-      if (!localStorage.getItem('streamradar_dedup_v4')) {
-        dedupeSyncedReleases();
-        localStorage.setItem('streamradar_dedup_v4', '1');
-      }
-      if (!localStorage.getItem('streamradar_trailer_season_fix_v3')) {
-        state.trailerCache = {};
-        localStorage.setItem('streamradar_trailer_season_fix_v3', '1');
-        saveState();
-      }
-      if (!localStorage.getItem('streamradar_trailer_season_fix_v2')) {
-        state.trailerCache = {};
-        localStorage.setItem('streamradar_trailer_season_fix_v2', '1');
-        saveState();
-      }
       ["frieren-s3", "tensura-s4-p3", "steel-ball-run-stages-4-6", "adultos-grown-ups-t1", "overcompensating-t2"].forEach(id => { delete state.trailerCache[id]; });
       saveState();
       localStorage.setItem('streamradar_manual_trailers_v5', '1');
@@ -5649,7 +5848,41 @@
       saveState();
       localStorage.setItem('streamradar_cinema_v1_migrated', '1');
     }
+    document.querySelectorAll('#modalStarPicker .star-pick-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!state.activeModalId) return;
+        const stars = Number(btn.dataset.star || 0);
+        const noteVal = document.getElementById('modalUserRatingNote')?.value || '';
+        setUserRating(state.activeModalId, stars, noteVal);
+        renderModalStarPicker(state.activeModalId);
+        renderAll();
+        showToast(`Sua nota (${stars}/5) foi salva.`);
+      });
+    });
+    const saveNoteBtn = document.getElementById('modalUserRatingSaveNoteBtn');
+    if (saveNoteBtn) {
+      saveNoteBtn.addEventListener('click', () => {
+        if (!state.activeModalId) return;
+        const curr = getUserRating(state.activeModalId);
+        const noteVal = document.getElementById('modalUserRatingNote')?.value || '';
+        setUserRating(state.activeModalId, curr ? curr.stars : 0, noteVal);
+        renderModalStarPicker(state.activeModalId);
+        renderAll();
+        showToast('Avaliação pessoal salva.');
+      });
+    }
+    const clearRatingBtn = document.getElementById('modalUserRatingClearBtn');
+    if (clearRatingBtn) {
+      clearRatingBtn.addEventListener('click', () => {
+        if (!state.activeModalId) return;
+        setUserRating(state.activeModalId, 0, '');
+        renderModalStarPicker(state.activeModalId);
+        renderAll();
+        showToast('Avaliação pessoal removida.');
+      });
+    }
     dedupeSyncedReleases();
+    syncKnownDatesSnapshot();
     renderAll();
     maybeAutoSyncOnLoad();
   </script>
