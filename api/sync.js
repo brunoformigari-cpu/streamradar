@@ -59,7 +59,7 @@ const CANON_ALIAS_GROUPS = [
   ['o estudio', 'the studio'],
   ['rivalidade ardente', 'heated rivalry'],
   ['a ressurreicao de cristo parte 1', 'the resurrection of the christ part one'],
-  ['superman o homem do amanha', 'superman man of tomorrow'],
+  ['superman o homem do amanha', 'o homem do amanha', 'superman man of tomorrow', 'man of tomorrow'],
   ['beekeeper 2 sem perdao', 'the beekeeper 2'],
 ];
 
@@ -163,6 +163,8 @@ const OFFICIAL_PT_TITLES = {
   'heated rivalry': 'Rivalidade Ardente',
   'the resurrection of the christ part one': 'A Ressurreição de Cristo: Parte 1',
   'superman man of tomorrow': 'Superman: O Homem do Amanhã',
+  'man of tomorrow': 'Superman: O Homem do Amanhã',
+  'o homem do amanha': 'Superman: O Homem do Amanhã',
   'the beekeeper 2': 'Beekeeper 2: Sem Perdão',
   'the summer i turned pretty the movie': 'O Verão que Mudou Minha Vida: O Filme',
 };
