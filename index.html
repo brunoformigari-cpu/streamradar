@@ -2219,21 +2219,6 @@
       "sourceUrl": "https://press.amazonmgmstudios.com/us/en/upcoming-original-movies"
     },
     {
-      "id": "superman-o-homem-do-amanha",
-      "title": "Superman: O Homem do Amanhã",
-      "type": "filme",
-      "platform": "Cinema",
-      "date": "2027-07-08",
-      "dateLabel": "08 jul 2027",
-      "period": "q3",
-      "tag": "Sequência",
-      "genre": "Ação · Ficção Científica · Super-herói",
-      "credits": "James Gunn · David Corenswet, Nicholas Hoult, Rachel Brosnahan, Milly Alcock",
-      "synopsis": "Continuação de Superman na DC Studios, trazendo o Homem de Aço diante de ameaças como Brainiac e Lex Luthor.",
-      "note": "Estreia nos cinemas brasileiros em 08/07/2027 via Warner/DC.",
-      "sourceUrl": "https://www.omelete.com.br/filmes/melhores-filmes-2027-para-ver"
-    },
-    {
       "id": "um-filme-minecraft-ao-quadrado",
       "title": "Um Filme Minecraft ao Quadrado",
       "type": "filme",
@@ -4854,7 +4839,7 @@
       ['o estudio', 'the studio'],
       ['rivalidade ardente', 'heated rivalry'],
       ['a ressurreicao de cristo parte 1', 'the resurrection of the christ part one'],
-      ['superman o homem do amanha', 'superman man of tomorrow'],
+      ['superman o homem do amanha', 'o homem do amanha', 'superman man of tomorrow', 'man of tomorrow'],
       ['beekeeper 2 sem perdao', 'the beekeeper 2'],
     ];
     const ALIAS_TO_CANON = new Map();
@@ -4914,6 +4899,8 @@
       'heated rivalry': 'Rivalidade Ardente',
       'the resurrection of the christ part one': 'A Ressurreição de Cristo: Parte 1',
       'superman man of tomorrow': 'Superman: O Homem do Amanhã',
+      'man of tomorrow': 'Superman: O Homem do Amanhã',
+      'o homem do amanha': 'Superman: O Homem do Amanhã',
       'the beekeeper 2': 'Beekeeper 2: Sem Perdão',
       'the summer i turned pretty the movie': 'O Verão que Mudou Minha Vida: O Filme',
     };
@@ -5797,6 +5784,22 @@
         }
       });
       localStorage.setItem('streamradar_poster_fix_v2', '1');
+      saveState();
+    }
+    if (!localStorage.getItem('streamradar_man_of_tomorrow_fix_v1')) {
+      (state.syncedReleases || []).forEach(it => {
+        const nk = normalizeTitle(it.title || '');
+        const nko = normalizeTitle(it.originalTitle || '');
+        if (nk === 'o homem do amanha' || nk === 'man of tomorrow' || nko === 'man of tomorrow' || nko === 'superman man of tomorrow') {
+          it.title = 'Superman: O Homem do Amanhã';
+          if (!it.originalTitle) it.originalTitle = 'Man of Tomorrow';
+        }
+      });
+      if (state.syncedOverrides && state.syncedOverrides['superman-o-homem-do-amanha']) {
+        delete state.syncedOverrides['superman-o-homem-do-amanha'];
+      }
+      state.savedIds = (state.savedIds || []).filter(id => id !== 'superman-o-homem-do-amanha');
+      localStorage.setItem('streamradar_man_of_tomorrow_fix_v1', '1');
       saveState();
     }
     if (!localStorage.getItem('streamradar_poster_odia_fix_v1')) {
