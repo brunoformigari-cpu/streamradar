@@ -5253,8 +5253,11 @@
           try {
             const params = new URLSearchParams({
               title: item.title || '',
-              type: item.type || 'serie'
+              type: item.type || 'serie',
+              tag: item.tag || ''
             });
+            const itemYear = item.date ? String(item.date).slice(0, 4) : '2027';
+            if (/^\d{4}$/.test(itemYear)) params.set('year', itemYear);
             if (item.originalTitle) params.set('originalTitle', item.originalTitle);
             const resp = await fetch(`/api/poster?${params.toString()}`);
             if (resp.ok) {
@@ -5592,6 +5595,15 @@
     }
     if (!localStorage.getItem('streamradar_manual_trailers_v5')) {
       state.trailerCache = state.trailerCache || {};
+      if (!localStorage.getItem('streamradar_poster_fix_v2')) {
+        Object.keys(state.syncedOverrides || {}).forEach(k => {
+          if (state.syncedOverrides[k] && state.syncedOverrides[k].posterUrl) {
+            delete state.syncedOverrides[k].posterUrl;
+          }
+        });
+        localStorage.setItem('streamradar_poster_fix_v2', '1');
+        saveState();
+      }
       if (!localStorage.getItem('streamradar_title_pt_v1')) {
         (state.syncedReleases || []).forEach(it => {
           const loc = formatOfficialPtTitle(it.title, it.originalTitle || '');
