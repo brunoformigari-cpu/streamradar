@@ -79,6 +79,7 @@ const TITLE_ALIASES = {
   'as tartarugas ninja caos mutante 2': ['Teenage Mutant Ninja Turtles: Mutant Mayhem 2'],
   'a ressurreicao de cristo parte 1': ['The Resurrection of the Christ: Part One'],
   'superman o homem do amanha': ['Superman: Man of Tomorrow', 'Man of Tomorrow'],
+  'o homem do amanha': ['Man of Tomorrow', 'Superman: Man of Tomorrow'],
   'o verao que mudou minha vida o filme': ['The Summer I Turned Pretty: The Movie'],
   'the summer i turned pretty the movie': ['The Summer I Turned Pretty: The Movie'],
   'melhor do que nos filmes': ['Better Than the Movies'],
@@ -87,6 +88,7 @@ const TITLE_ALIASES = {
   'o problema dos 3 corpos': ['3 Body Problem'],
   'o cavaleiro dos sete reinos': ['A Knight of the Seven Kingdoms'],
   'o dono de kingstown': ['Mayor of Kingstown'],
+  'o dia': ['The Day'],
   'samurai de olhos azuis': ['Blue Eye Samurai'],
   'invencivel': ['Invincible'],
   'muito esforcado': ['Overcompensating'],
@@ -174,12 +176,12 @@ function scoreTmdbHit(hit, candidates, type, targetYear, tag) {
       // Strictly penalize old movies when looking for a 2027 cinema/streaming release!
       if (hitYear < targetYear - 2) return -999;
       score -= 40;
-    } else if (!returning && hitYear < targetYear - 3) {
-      // For a brand-new Season 1 series in 2027, reject old series from years ago!
-      score -= 55;
+    } else if (!returning && hitYear < targetYear - 1) {
+      // For a brand-new Season 1 series (especially generic titles like "O Dia"/"The Day"), reject old series!
+      return -999;
     }
-  } else if (type === 'filme' && hitYear && hitYear < 2024) {
-    // Even without an explicit date, never return ancient movies for our 2027 tracker!
+  } else if (!returning && hitYear && hitYear < 2025) {
+    // Even without an explicit date, never return ancient movies or Season 1 shows for our 2026/2027 tracker!
     return -999;
   }
 
@@ -294,17 +296,18 @@ async function fetchFromJikan(query) {
   };
 }
 
-async function fetchFromOMDb(query, type, targetYear, omdbKey) {
+async function fetchFromOMDb(query, type, targetYear, omdbKey, tag) {
   if (!omdbKey || !query) return null;
+  const returning = type !== 'filme' && isReturningSeries(tag);
   const omdbType = type === 'filme' ? '&type=movie' : (type === 'serie' ? '&type=series' : '');
-  const yearParam = (targetYear && type === 'filme') ? `&y=${targetYear}` : '';
+  const yearParam = (targetYear && (type === 'filme' || (type === 'serie' && !returning))) ? `&y=${targetYear}` : '';
   const url = `https://www.omdbapi.com/?apikey=${encodeURIComponent(omdbKey)}&t=${encodeURIComponent(query)}${omdbType}${yearParam}`;
   const data = await fetchJson(url);
   if (!data || data.Response === 'False') return null;
   const imgUrl = data.Poster && data.Poster !== 'N/A' ? data.Poster : '';
   if (!imgUrl) return null;
-  // Guard against old movies even in OMDb
-  if (type === 'filme' && targetYear && data.Year) {
+  // Guard against old movies or old Season 1 series even in OMDb
+  if ((type === 'filme' || (type === 'serie' && !returning)) && targetYear && data.Year) {
     const dy = parseInt(String(data.Year).slice(0, 4), 10);
     if (dy && Math.abs(dy - targetYear) > 1) return null;
   }
@@ -384,7 +387,7 @@ export default async function handler(req, res) {
   if (omdbKey && (type === 'filme' || type === 'serie')) {
     for (const q of candidates.slice(0, 2)) {
       try {
-        const hit = await fetchFromOMDb(q, type, targetYear, omdbKey);
+        const hit = await fetchFromOMDb(q, type, targetYear, omdbKey, tag);
         if (hit) return res.status(200).json(hit);
       } catch (e) {
         errors.push(`omdb: ${e?.message || String(e)}`);
