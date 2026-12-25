@@ -4292,25 +4292,7 @@
           if (!state.ytApiKey) throw e;
         }
       }
-      if (!state.ytApiKey) return null;
-      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&videoEmbeddable=true&q=${encodeURIComponent(query)}&key=${encodeURIComponent(state.ytApiKey)}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        let msg = `Erro ${res.status}`;
-        try {
-          const errJson = await res.json();
-          if (errJson.error && errJson.error.message) msg = errJson.error.message;
-        } catch (e) {}
-        throw new Error(msg);
-      }
-      const data = await res.json();
-      const first = data.items && data.items[0];
-      const vid = first && first.id && first.id.videoId ? first.id.videoId : null;
-      if (vid) {
-        state.trailerCache[item.id] = vid;
-        saveState();
-      }
-      return vid;
+      return null; // Trailers fetched via TMDB /videos (or AniList for anime) — no YouTube Data API quota used.
     }
 
     function buildTrailerHtml(item) {
@@ -4499,14 +4481,14 @@
         bindTrailerPlayers(mtw);
         mtStatus.textContent = state.trailerCache[item.id] ? 'Trailer carregado automaticamente' : 'Trailer oficial incorporado';
       } else if (canFetchTrailer) {
-        mtw.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-300 bg-slate-950/80"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-400"></i><span class="text-xs">Buscando trailer incorporável no YouTube...</span></div>`;
-        mtStatus.textContent = 'Consultando YouTube Data API v3...';
+        mtw.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-300 bg-slate-950/80"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-400"></i><span class="text-xs">Buscando trailer oficial no TMDB...</span></div>`;
+        mtStatus.textContent = 'Consultando TMDB /videos...';
         fetchTrailerFromYouTube(item).then((vid) => {
           if (state.activeModalId !== item.id) return;
           if (vid) {
             mtw.innerHTML = buildTrailerHtml(item);
             bindTrailerPlayers(mtw);
-            mtStatus.textContent = 'Trailer encontrado via YouTube API v3';
+            mtStatus.textContent = 'Trailer oficial encontrado via TMDB';
           } else {
             mtw.innerHTML = buildTrailerHtml(item);
             mtStatus.textContent = 'Trailer oficial ainda não divulgado (verificação automática ativa).';
@@ -4520,34 +4502,13 @@
         });
       } else {
         mtw.innerHTML = buildTrailerHtml(item);
-        mtStatus.textContent = 'Sem chave YouTube API configurada.';
+        mtStatus.textContent = 'Trailer oficial indisponível localmente.';
       }
       document.getElementById('modalPlatform').textContent = item.platform;
       document.getElementById('modalDate').textContent = item.date ? formatDateBr(item.date) : (item.dateLabel || '2027 (Sem data)');
       document.getElementById('modalGenre').textContent = item.genre || '—';
       document.getElementById('modalCredits').textContent = item.credits || '—';
       document.getElementById('modalNote').textContent = item.note || 'Datas sujeitas a confirmação pelos estúdios.';
-
-      // Optional IMDb rating & runtime via OMDb (/api/ratings)
-      if (isHosted && (item.type === 'filme' || item.type === 'serie')) {
-        const currentModalId = item.id;
-        fetch(`/api/ratings?title=${encodeURIComponent(item.title)}&type=${encodeURIComponent(item.type)}`)
-          .then(r => r.ok ? r.json() : null)
-          .then(omdb => {
-            if (!omdb || !omdb.available || state.activeModalId !== currentModalId) return;
-            const badgesEl = document.getElementById('modalBadges');
-            if (!badgesEl) return;
-            if (omdb.imdbRating) {
-              badgesEl.insertAdjacentHTML('beforeend', `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-yellow-500/15 text-yellow-300 border border-yellow-400/30">IMDb ${escapeHtml(omdb.imdbRating)}/10</span>`);
-            }
-            if (omdb.runtime) {
-              badgesEl.insertAdjacentHTML('beforeend', `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.06] text-slate-300">${escapeHtml(omdb.runtime)}</span>`);
-            }
-            if (omdb.rated) {
-              badgesEl.insertAdjacentHTML('beforeend', `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.06] text-slate-300">${escapeHtml(omdb.rated)}</span>`);
-            }
-          }).catch(() => {});
-      }
 
       const srcLink = document.getElementById('modalSourceLink');
       if (item.sourceUrl) {
@@ -4971,8 +4932,7 @@
     function syncSourceRank(item) {
       const id = String((item && item.id) || '');
       if (id.startsWith('tmdb-')) return 1;
-      if (id.startsWith('mal-')) return 2;     // MyAnimeList BEFORE AniList
-      if (id.startsWith('anilist-')) return 3; // AniList LAST
+      if (id.startsWith('anilist-')) return 2; // AniList (sole anime API)
       return 9;
     }
 
@@ -5270,12 +5230,7 @@
           totalAdded += r.added; totalUpdated += r.updated;
         } catch (err) { errors.push(err.message); }
       }
-      if (mode === 'mal' || mode === 'all') {
-        try {
-          const r = await syncFromMAL();
-          totalAdded += r.added; totalUpdated += r.updated;
-        } catch (err) { errors.push(err.message); }
-      }
+      // MAL (Jikan) removed — animes now sync exclusively via AniList GraphQL API on /api/sync.
       updateSettingsUi();
       if (errors.length && totalAdded === 0 && totalUpdated === 0) {
         showToast('Erro: ' + errors[0]);
@@ -5336,7 +5291,7 @@
       const mtw = document.getElementById('modalTrailerWrap');
       const mtStatus = document.getElementById('modalTrailerStatus');
       mtw.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-300 bg-slate-950/80"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-400"></i><span class="text-xs">Buscando trailer novamente...</span></div>`;
-      mtStatus.textContent = 'Consultando YouTube Data API v3...';
+      mtStatus.textContent = 'Consultando TMDB /videos...';
       if (window.lucide) lucide.createIcons();
       fetchTrailerFromYouTube(item, true).then((vid) => {
         if (state.activeModalId !== item.id) return;
@@ -5784,6 +5739,11 @@
         }
       });
       localStorage.setItem('streamradar_poster_fix_v2', '1');
+      saveState();
+    }
+    if (!localStorage.getItem('streamradar_remove_mal_v1')) {
+      state.syncedReleases = (state.syncedReleases || []).filter(it => !String(it?.id || '').startsWith('mal-'));
+      localStorage.setItem('streamradar_remove_mal_v1', '1');
       saveState();
     }
     if (!localStorage.getItem('streamradar_man_of_tomorrow_fix_v1')) {
