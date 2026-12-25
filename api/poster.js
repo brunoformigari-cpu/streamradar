@@ -32,7 +32,7 @@ function buildSearchCandidates(title, originalTitle) {
     p => !/(?:temporada|temp\.?|season|parte|part|cour|est[aá]gios|stages|arco|arc|reboot|spin-?off|202\d|\d+[ªº])/i.test(p) && p.length >= 3
   );
 
-  // Prefer explicit originalTitle first when available (most accurate on TMDB/OMDb)
+  // Prefer explicit originalTitle first when available (most accurate on TMDB)
   if (originalTitle) add(cleanCore(originalTitle));
   altTitles.forEach(add);
   const core = cleanCore(title);
@@ -280,46 +280,6 @@ async function fetchFromAniList(query) {
   };
 }
 
-async function fetchFromJikan(query) {
-  if (!query) return null;
-  const url = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=1`;
-  const data = await fetchJson(url);
-  const hit = (data.data || [])[0];
-  if (!hit) return null;
-  const imgUrl = hit.images?.jpg?.large_image_url || hit.images?.jpg?.image_url || '';
-  if (!imgUrl) return null;
-  return {
-    posterUrl: imgUrl,
-    titlePt: '',
-    synopsis: '',
-    source: 'mal'
-  };
-}
-
-async function fetchFromOMDb(query, type, targetYear, omdbKey, tag) {
-  if (!omdbKey || !query) return null;
-  const returning = type !== 'filme' && isReturningSeries(tag);
-  const omdbType = type === 'filme' ? '&type=movie' : (type === 'serie' ? '&type=series' : '');
-  const yearParam = (targetYear && (type === 'filme' || (type === 'serie' && !returning))) ? `&y=${targetYear}` : '';
-  const url = `https://www.omdbapi.com/?apikey=${encodeURIComponent(omdbKey)}&t=${encodeURIComponent(query)}${omdbType}${yearParam}`;
-  const data = await fetchJson(url);
-  if (!data || data.Response === 'False') return null;
-  const imgUrl = data.Poster && data.Poster !== 'N/A' ? data.Poster : '';
-  if (!imgUrl) return null;
-  // Guard against old movies or old Season 1 series even in OMDb
-  if ((type === 'filme' || (type === 'serie' && !returning)) && targetYear && data.Year) {
-    const dy = parseInt(String(data.Year).slice(0, 4), 10);
-    if (dy && Math.abs(dy - targetYear) > 1) return null;
-  }
-  return {
-    posterUrl: imgUrl,
-    titlePt: '',
-    synopsis: '',
-    imdbRating: data.imdbRating && data.imdbRating !== 'N/A' ? data.imdbRating : '',
-    source: 'omdb'
-  };
-}
-
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 's-maxage=604800, stale-while-revalidate=2592000');
   const title = (req.query?.title || '').trim();
@@ -331,7 +291,6 @@ export default async function handler(req, res) {
   if (!title) return res.status(400).json({ error: 'Missing title' });
 
   const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
-  const omdbKey = (process.env.OMDB_API_KEY || '').trim();
   const nkTitle = normKey(title);
   const extraAliases = TITLE_ALIASES[nkTitle] || [];
   const candidates = [...new Set([...extraAliases, ...buildSearchCandidates(title, originalTitle)])];
@@ -363,34 +322,14 @@ export default async function handler(req, res) {
     }
   }
 
-  // 2. For anime TV series (or Filme Anime), fallback to MyAnimeList (Jikan) then AniList
+  // 2. For anime TV series (or Filme Anime), fallback directly to AniList GraphQL (high-res covers)
   if (type === 'anime' || /filme\s*anime/i.test(tag)) {
-    for (const q of candidates.slice(0, 2)) {
-      try {
-        const hit = await fetchFromJikan(q);
-        if (hit) return res.status(200).json(hit);
-      } catch (e) {
-        errors.push(`jikan: ${e?.message || String(e)}`);
-      }
-    }
     for (const q of candidates.slice(0, 2)) {
       try {
         const hit = await fetchFromAniList(q);
         if (hit) return res.status(200).json(hit);
       } catch (e) {
         errors.push(`anilist: ${e?.message || String(e)}`);
-      }
-    }
-  }
-
-  // 3. Fallback to OMDb for movies/series with strict year/type check
-  if (omdbKey && (type === 'filme' || type === 'serie')) {
-    for (const q of candidates.slice(0, 2)) {
-      try {
-        const hit = await fetchFromOMDb(q, type, targetYear, omdbKey, tag);
-        if (hit) return res.status(200).json(hit);
-      } catch (e) {
-        errors.push(`omdb: ${e?.message || String(e)}`);
       }
     }
   }
