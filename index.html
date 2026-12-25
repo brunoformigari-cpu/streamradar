@@ -472,6 +472,18 @@
         <div id="modalDateHistoryList" class="space-y-1.5 text-xs text-slate-200"></div>
       </div>
 
+      <!-- Watch Providers BR via TMDB (/api/providers) -->
+      <div id="modalProvidersSection" class="hidden rounded-2xl bg-black/30 border border-white/10 p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="tv" class="w-4 h-4 text-emerald-400"></i>
+            Onde assistir no Brasil
+          </h3>
+          <a id="modalProvidersLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-[11px] text-emerald-300 hover:text-emerald-200 underline underline-offset-2 transition">Ver no TMDB</a>
+        </div>
+        <div id="modalProvidersContent" class="space-y-2 text-xs text-slate-300"></div>
+      </div>
+
       <!-- Personal Rating Section (Item 9 - somente avaliação pessoal) -->
       <div id="modalUserRatingSection" class="rounded-2xl bg-black/30 border border-white/10 p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
@@ -4555,6 +4567,50 @@
         } else {
           histBox.classList.add('hidden');
           histList.innerHTML = '';
+        }
+      }
+      const provSec = document.getElementById('modalProvidersSection');
+      const provContent = document.getElementById('modalProvidersContent');
+      const provLink = document.getElementById('modalProvidersLink');
+      if (provSec && provContent && provLink) {
+        provSec.classList.add('hidden');
+        provContent.innerHTML = '';
+        provLink.classList.add('hidden');
+        if (isHosted) {
+          const currentProvId = item.id;
+          const pParams = new URLSearchParams({
+            id: item.id || '',
+            title: item.title || '',
+            originalTitle: item.originalTitle || '',
+            type: item.type || 'serie',
+            year: item.date ? String(item.date).slice(0, 4) : ''
+          });
+          fetch(`/api/providers?${pParams.toString()}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(prov => {
+              if (!prov || !prov.available || state.activeModalId !== currentProvId) return;
+              const renderGroup = (label, list) => {
+                if (!Array.isArray(list) || !list.length) return '';
+                const chips = list.map(p =>
+                  `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-medium text-slate-100">${p.logo ? `<img src="${escapeHtml(p.logo)}" alt="" class="w-4 h-4 rounded-sm object-cover" loading="lazy" />` : ''}${escapeHtml(p.name)}</span>`
+                ).join('');
+                return `<div class="space-y-1"><span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">${label}</span><div class="flex flex-wrap gap-1.5">${chips}</div></div>`;
+              };
+              const parts = [
+                renderGroup('Streaming', prov.flatrate),
+                renderGroup('Grátis', prov.free),
+                renderGroup('Aluguel', prov.rent),
+                renderGroup('Compra', prov.buy)
+              ].filter(Boolean);
+              if (!parts.length) return;
+              provContent.innerHTML = parts.join('');
+              if (prov.link) {
+                provLink.href = prov.link;
+                provLink.classList.remove('hidden');
+              }
+              provSec.classList.remove('hidden');
+              if (window.lucide) lucide.createIcons();
+            }).catch(() => {});
         }
       }
       renderModalStarPicker(id);
