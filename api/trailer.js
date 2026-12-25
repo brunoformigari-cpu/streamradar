@@ -156,59 +156,12 @@ function pickBestTmdbVideo(videos, seasonNum, itemType) {
 }
 
 
-// 0. OMDb / IMDb lookup FIRST (matches exact canonical title, type=movie|series, year & imdbID)
-async function fetchImdbFromOMDb(candidates, itemType, omdbKey) {
-  if (!omdbKey) return null;
-  const omdbType = itemType === 'filme' ? 'movie' : ((itemType === 'serie' || itemType === 'anime') ? 'series' : '');
-  for (const q of candidates.slice(0, 2)) {
-    try {
-      const typeParam = omdbType ? `&type=${omdbType}` : '';
-      const url = `https://www.omdbapi.com/?apikey=${encodeURIComponent(omdbKey)}&t=${encodeURIComponent(q)}${typeParam}`;
-      const resp = await fetch(url);
-      if (!resp.ok) continue;
-      const d = await resp.json();
-      if (d && d.Response === 'True' && d.imdbID) {
-        // Prevent old movies (e.g. 2016 Assassin's Creed) or mismatched types from leaking through
-        if (omdbType && String(d.Type || '').toLowerCase() !== omdbType) continue;
-        return {
-          imdbID: d.imdbID,
-          title: d.Title || q,
-          year: d.Year || '',
-          type: d.Type || ''
-        };
-      }
-    } catch (e) {}
-  }
-  return null;
-}
-
 // 1. ZERO-QUOTA: TMDB /videos endpoint (official YouTube trailer keys, pt-BR then en-US)
-async function fetchTrailerFromTMDB(candidates, seasonNum, tmdbKey, rawTitleNorm, itemType, imdbInfo = null) {
+async function fetchTrailerFromTMDB(candidates, seasonNum, tmdbKey, rawTitleNorm, itemType) {
   if (!tmdbKey) return null;
   const { headers, keyParam, firstKeyParam } = tmdbAuth(tmdbKey);
   let target = PINNED_TMDB[rawTitleNorm] || null;
   const preferredMedia = itemType === 'filme' ? 'movie' : ((itemType === 'serie' || itemType === 'anime') ? 'tv' : '');
-
-  // If OMDb/IMDb found an exact imdbID first, resolve via TMDB /find/{imdb_id}
-  if (!target && imdbInfo && imdbInfo.imdbID) {
-    try {
-      const fUrl = `https://api.themoviedb.org/3/find/${encodeURIComponent(imdbInfo.imdbID)}${firstKeyParam}${firstKeyParam ? '&' : '?'}external_source=imdb_id&language=pt-BR`;
-      const fResp = await fetch(fUrl, { headers });
-      if (fResp.ok) {
-        const fData = await fResp.json();
-        const tvHit = (fData.tv_results || [])[0];
-        const mvHit = (fData.movie_results || [])[0];
-        if (preferredMedia === 'tv' && tvHit && tvHit.id) {
-          target = { endpoint: 'tv', id: tvHit.id };
-        } else if (preferredMedia === 'movie' && mvHit && mvHit.id) {
-          target = { endpoint: 'movie', id: mvHit.id };
-        } else if (!preferredMedia) {
-          if (tvHit && tvHit.id) target = { endpoint: 'tv', id: tvHit.id };
-          else if (mvHit && mvHit.id) target = { endpoint: 'movie', id: mvHit.id };
-        }
-      }
-    } catch (e) {}
-  }
 
   if (!target) {
     for (const q of candidates.slice(0, 2)) {
@@ -229,9 +182,10 @@ async function fetchTrailerFromTMDB(candidates, seasonNum, tmdbKey, rawTitleNorm
   }
   if (!target) return null;
 
-  for (const lang of ['pt-BR', 'en-US']) {
+  for (const lang of ['pt-BR', 'en-US', '']) {
     const sep = firstKeyParam ? '&' : '?';
-    const vUrl = `https://api.themoviedb.org/3/${target.endpoint}/${target.id}/videos${firstKeyParam}${sep}language=${lang}`;
+    const langPart = lang ? `${sep}language=${lang}` : '';
+    const vUrl = `https://api.themoviedb.org/3/${target.endpoint}/${target.id}/videos${firstKeyParam}${langPart}`;
     const vResp = await fetch(vUrl, { headers });
     if (!vResp.ok) continue;
     const vData = await vResp.json();
@@ -305,9 +259,7 @@ export default async function handler(req, res) {
   const rawTitle = String(req.query.title || rawQ.replace(/trailer.*$/i, '')).trim();
   const rawTag = String(req.query.tag || '').trim();
   const itemType = String(req.query.type || '').trim().toLowerCase();
-  const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
   const tmdbKey = (process.env.TMDB_API_KEY || '').trim();
-  const omdbKey = (process.env.OMDB_API_KEY || '').trim();
   const rawId = String(req.query.id || '').trim();
 
   if (!rawQ && !rawTitle) return res.status(400).json({ error: 'Missing query parameter q' });
@@ -333,19 +285,10 @@ export default async function handler(req, res) {
     ...(cleanPt.includes(':') ? cleanPt.split(':').map(s => s.trim()).filter(s => s.length >= 4) : [])
   ].filter(Boolean))];
 
-  // 1. Query IMDb / OMDb FIRST to lock exact canonical title, type (movie vs series) & imdbID
-  let imdbInfo = null;
-  if (omdbKey) {
-    try {
-      imdbInfo = await fetchImdbFromOMDb(matchCandidates, itemType, omdbKey);
-    } catch (e) {}
-  }
-
-  // 2. Try TMDB /find/{imdbID} -> /videos (or typed TMDB search fallback; zero YouTube API quota!)
+  // 1. TMDB /movie/{id}/videos or /tv/{id}/videos (zero YouTube API quota!)
   try {
-    const tmdbHit = await fetchTrailerFromTMDB(matchCandidates, seasonNum, tmdbKey, norm(cleanPt), itemType, imdbInfo);
+    const tmdbHit = await fetchTrailerFromTMDB(matchCandidates, seasonNum, tmdbKey, norm(cleanPt), itemType);
     if (tmdbHit) {
-      if (imdbInfo && imdbInfo.imdbID) tmdbHit.source = 'imdb-omdb+tmdb';
       res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
       return res.status(200).json(tmdbHit);
     }
@@ -362,51 +305,7 @@ export default async function handler(req, res) {
     } catch (e) {}
   }
 
-  // 3. Fallback to YouTube Data API v3 (single query to conserve quota)
-  if (!apiKey) {
-    res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=43200');
-    return res.status(200).json({ videoId: null, status: 'pending' });
-  }
-
-  const seasonEn = seasonNum ? ` Season ${seasonNum}` : '';
-  const singleQuery = `${aliasEn || parenAlts[0] || cleanPt}${seasonEn} official trailer`.replace(/\s+/g, ' ').trim();
-  try {
-    const url =
-      'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&videoEmbeddable=true' +
-      `&q=${encodeURIComponent(singleQuery)}&key=${encodeURIComponent(apiKey)}`;
-    const r = await fetch(url);
-    const data = await r.json();
-    // If YouTube daily quota is exceeded, gracefully return pending instead of breaking the UI!
-    if (!r.ok) {
-      res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=21600');
-      return res.status(200).json({ videoId: null, status: 'quota_exceeded' });
-    }
-
-    let best = null;
-    let bestScore = -1;
-    for (const item of (data.items || [])) {
-      const s = scoreYtCandidate(item, matchCandidates, seasonNum, itemType);
-      if (s > bestScore) {
-        bestScore = s;
-        best = item;
-      }
-    }
-
-    if (!best || bestScore < 20) {
-      res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=43200');
-      return res.status(200).json({ videoId: null, status: 'pending' });
-    }
-
-    res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
-    return res.status(200).json({
-      videoId: best.id.videoId,
-      title: best.snippet?.title || '',
-      channelTitle: best.snippet?.channelTitle || '',
-      status: 'found',
-      source: 'youtube'
-    });
-  } catch (err) {
-    res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({ videoId: null, status: 'pending' });
-  }
+  // No YouTube Data API v3 call — zero daily quota consumption.
+  res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=43200');
+  return res.status(200).json({ videoId: null, status: 'pending' });
 }
